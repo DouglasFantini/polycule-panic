@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
 GROUND_ACCEL = 6000.0   # how fast we reach full speed on the ground
 AIR_ACCEL = 3500.0      # a bit less control in the air
+SPECIAL_PER_DAMAGE = 0.06  # meter gained per point of damage dealt (1.0 = full)
 
 
 class Hero:
@@ -42,6 +43,7 @@ class Hero:
         self.jump_buffer_timer = 0.0
         self.invulnerable_timer = 0.0
         self.hurt_timer = 0.0    # briefly lose control after being hit
+        self.special_meter = 0.0  # 0..1, superpower is ready at 1
 
     # --- Handy read-only views -------------------------------------------
     @property
@@ -60,6 +62,14 @@ class Hero:
     def is_dead(self) -> bool:
         return self.hp <= 0
 
+    @property
+    def special_ready(self) -> bool:
+        return self.special_meter >= 1.0
+
+    def gain_special(self, damage_dealt: int) -> None:
+        """Called by the world whenever one of our attacks hurts an enemy."""
+        self.special_meter = min(1.0, self.special_meter + damage_dealt * SPECIAL_PER_DAMAGE)
+
     # --- Every frame -------------------------------------------------------
     def update(self, dt: float, actions: ActionState, world: World) -> None:
         self._update_timers(dt, actions)
@@ -69,6 +79,9 @@ class Hero:
             self._move_horizontally(dt, actions)
             self._jump(actions)
         self.weapon.update(dt, self, actions, world)
+        if "special" in actions.pressed and self.special_ready:
+            self.special_meter = 0.0
+            self.hero_def.use_superpower(self, world)
 
     def _update_timers(self, dt: float, actions: ActionState) -> None:
         self.on_ground = physics.is_on_ground(self.body)
@@ -140,5 +153,10 @@ class Hero:
         sprite = art.get_sprite(d.key, d.size, d.color, d.name[0])
         if self.facing < 0:
             sprite = pygame.transform.flip(sprite, True, False)
-        surface.blit(sprite, camera.apply(self.rect))
+        screen_rect = camera.apply(self.rect)
+        surface.blit(sprite, screen_rect)
+        if self.special_ready:
+            # A soft pulsing outline says "superpower ready".
+            pulse = 2 + int(pygame.time.get_ticks() / 120) % 3
+            pygame.draw.rect(surface, (255, 240, 150), screen_rect.inflate(pulse * 2, pulse * 2), 2, border_radius=8)
         self.weapon.draw(surface, camera, self)

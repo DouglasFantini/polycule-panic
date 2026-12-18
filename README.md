@@ -3,16 +3,28 @@
 A 2D run-and-gun platformer about four adventurers, two couples in one
 polycule, fighting their way through relationship dilemmas to find true love.
 
-This is the **functional skeleton**: no art yet, every character is a
-coloured box. What works today:
+This is the **first milestone**: one complete level that ends in a boss,
+playable with all four heroes. There is no art yet: every character is a
+coloured box, waiting for the concept artist (see `assets/sprites/`).
+What works today:
 
 - A hero select screen with all four heroes
 - Run, jump (with coyote time, jump buffering and short hops)
 - Each hero's weapon: Wren's bow (hold to charge a piercing arrow),
   Bram's sledgehammer (slow, huge knockback, screen shake), Juniper's
   magic pen (homing glyphs), Rook's sword (fast swings)
-- Jealous imps that patrol, hurt on touch and take knockback
-- A test level from a text file, a following camera, health and respawn
+- Each hero's superpower, on C once the meter is full (it fills as you
+  land hits): Wren's **charming gaze** freezes enemies in front of her,
+  Bram's **white flood** rolls waves out both ways, Juniper's **cuteness
+  overflow** fires homing hearts and heals 1, Rook's **optimized blast**
+  works out where a big explosion hits the most enemies
+- **The Garden of Thorns**: a level about six screens long with pits,
+  thorns, checkpoints, patrolling jealous imps and flying gossips that
+  spit rumours
+- **Jealousy**, the boss: the gate closes behind you, and it charges,
+  leaps with shockwaves and spits a fan of green eyes. At half health it
+  enrages, calls two imps and speeds up
+- A win screen with your time and how many times you fell
 
 ## Run it
 
@@ -30,6 +42,7 @@ python -m polycule_panic
 | Arrows / WASD       | Move, choose hero               |
 | Z / Space / J       | Jump (hold for a higher jump)   |
 | X / K               | Attack (hold and release for Wren's charged shot) |
+| C / L               | Superpower (when the meter is full) |
 | 1 2 3 4             | Swap hero on the spot           |
 | F1                  | Show collision boxes            |
 | R                   | Restart the level               |
@@ -55,15 +68,18 @@ polycule_panic/
   entities/
     hero.py        the player character (one class for all four)
     weapons.py     sword, sledgehammer, bow, magic pen
+    superpowers.py the four superpowers, and short-lived Effects
     attacks.py     Hitbox and Projectile, what weapons create
-    enemy.py       the jealous imp
+    enemy.py       Enemy base class, the jealous imp and the gossip
+    boss.py        Jealousy, the boss: a state machine
 levels/            level files: draw levels with letters in a text editor
 assets/sprites/    drop PNGs here to replace the boxes (see its README)
 tests/             gameplay tests that play the game with scripted keys
 ```
 
 A good reading order: `game.py` -> `scenes.py` -> `world.py` ->
-`entities/hero.py` -> `entities/weapons.py`.
+`entities/hero.py` -> `entities/weapons.py` -> `entities/superpowers.py`
+-> `entities/boss.py`.
 
 ### Ideas worth knowing
 
@@ -90,6 +106,17 @@ What makes Bram feel different from Rook is a row in `heroes.py` and
 the weapon he carries. A weapon only does one thing: add a `Hitbox` or
 `Projectile` to the world.
 
+**Superpowers are functions.** `use_superpower(hero, world)` in
+`heroes.py`. Most of them just add Hitboxes or Projectiles, the same as a
+weapon. Attacks made by a superpower have `charges_special=False`, so a
+superpower can't refill its own meter.
+
+**The boss is a state machine.** `Jealousy.state` is always one word
+("idle", "charge_windup", "charging", "dizzy"...). Each state says what
+to do this frame and which state comes next. Press F1 in the arena to see
+the current state above its head. Every attack has a windup you can see,
+which is what makes a boss feel fair.
+
 **Actions, not keys.** Game code asks "does this player want to jump?",
 never "is Z down?". Remapping keys, adding a gamepad, or adding players
 2 to 4 only touches `input.py`.
@@ -97,29 +124,20 @@ never "is Z down?". Remapping keys, adding a gamepad, or adding players
 ### Try these to learn the code
 
 1. Change `GRAVITY` or `jump_speed` and feel the difference.
-2. Make the level longer: edit `levels/test_level.txt`.
-3. Give the imp more health, or make it faster when it's hurt.
+2. Edit `levels/garden_of_thorns.txt`: move a pit, add thorns or imps.
+   Watch out for platforms right above a pit's edge: heroes bonk their
+   heads on them mid-jump.
+3. Make Jealousy tougher: raise `MAX_HP`, or lower `CHARGE_WINDUP`.
 4. Add a double jump to `Hero._jump` (hint: count jumps since landing).
-5. Add a dodge: a new `"dodge"` action in `input.py`, a short burst of speed
-   and invulnerability in `hero.py`.
+5. Add a fourth boss attack: a new state in `Jealousy.act` and a new
+   entry in `attack_cycle`.
+6. Give the gossip a new trick, like diving at you when it's hurt.
 
 ## Next steps (not built yet)
 
-- Superpowers on the `special` key (C / L), charged by landing hits
-- A real first level in the Garden of Thorns, and the Jealousy boss
 - Local co-op for up to 4 players (more bindings in `input.py`, a list of
   heroes in `World`, a camera that frames everyone)
 - Art from the concept artist, then animation frames
 - Sound and music
-- Packaging for itch.io (desktop build, and testing pymunk under pygbag
-  for a browser build)
-
-## History
-
-For two days this repository held a cozy gothic farming game instead
-(pull requests #2 and #3). That code is kept in the git history at
-commit `2709189` if it is ever needed again:
-
-```bash
-git checkout 2709189 -- gothic_farm maps tests tools assets
-```
+- More levels and bosses (scheduling, communication, outside judgment)
+- Packaging for itch.io

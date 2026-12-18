@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pygame
 
 if TYPE_CHECKING:
-    from polycule_panic.entities.enemy import Imp
+    from polycule_panic.entities.enemy import Enemy
 
 
 @dataclass
@@ -26,6 +26,7 @@ class Hitbox:
     knockback: tuple[float, float]  # velocity given to whatever gets hit
     lifetime: float                 # seconds left before it disappears
     color: tuple[int, int, int] = (255, 255, 255)
+    charges_special: bool = True    # landing it fills the superpower meter
     # Remember who we've hit, so one swing hits each enemy only once.
     already_hit: set[int] = field(default_factory=set)
 
@@ -48,6 +49,8 @@ class Projectile:
     pierce: bool = False           # keeps flying after hitting an enemy
     homing: float = 0.0            # how fast it turns toward enemies (rad/s)
     knockback: float = 200.0
+    through_walls: bool = False    # superpowers ignore the scenery
+    charges_special: bool = True   # superpower attacks don't refill the meter
     already_hit: set[int] = field(default_factory=set)
     dead: bool = False
 
@@ -61,13 +64,14 @@ class Projectile:
     def alive(self) -> bool:
         return not self.dead and self.lifetime > 0
 
-    def update(self, dt: float, enemies: list[Imp]) -> None:
+    def update(self, dt: float, enemies: list[Enemy]) -> None:
         self.lifetime -= dt
-        if self.homing and enemies:
-            self._steer_toward_nearest(dt, enemies)
+        targets = [e for e in enemies if e.targetable]
+        if self.homing and targets:
+            self._steer_toward_nearest(dt, targets)
         self.pos += self.vel * dt
 
-    def _steer_toward_nearest(self, dt: float, enemies: list[Imp]) -> None:
+    def _steer_toward_nearest(self, dt: float, enemies: list[Enemy]) -> None:
         """Rotate our velocity a little toward the closest enemy.
 
         Turning by at most `homing * dt` radians per frame gives a smooth

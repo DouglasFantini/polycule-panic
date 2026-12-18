@@ -20,6 +20,8 @@ class Camera:
         self.offset = pygame.Vector2(0, 0)
         self.shake_amount = 0.0
         self._shake_offset = pygame.Vector2(0, 0)
+        # The part of the level the camera may show (left, right).
+        self.min_x, self.max_x = 0, level_width
 
     def follow(self, target: pygame.Vector2, dt: float, snap: bool = False) -> None:
         # Aim to put the target in the middle of the screen...
@@ -28,7 +30,7 @@ class Camera:
             target.y - settings.SCREEN_HEIGHT * 0.6,
         )
         # ...but never show outside the level.
-        wanted.x = max(0, min(wanted.x, self.level_width - settings.SCREEN_WIDTH))
+        wanted.x = max(self.min_x, min(wanted.x, self.max_x - settings.SCREEN_WIDTH))
         wanted.y = max(0, min(wanted.y, self.level_height - settings.SCREEN_HEIGHT))
         if snap:
             self.offset = wanted
@@ -40,6 +42,10 @@ class Camera:
         self.shake_amount = max(0.0, self.shake_amount - 40 * dt)
         s = self.shake_amount
         self._shake_offset.update(random.uniform(-s, s), random.uniform(-s, s))
+
+    def lock(self, left: int, right: int) -> None:
+        """Only show this slice of the level (used for the boss arena)."""
+        self.min_x, self.max_x = left, max(right, left + settings.SCREEN_WIDTH)
 
     def shake(self, amount: float) -> None:
         self.shake_amount = max(self.shake_amount, amount)
