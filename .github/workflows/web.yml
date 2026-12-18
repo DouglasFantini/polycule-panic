@@ -1,0 +1,41 @@
+name: web build
+
+# Builds the browser version with pygbag on every push and pull request
+# (download it from the run's "Artifacts" to try it), and publishes it to
+# GitHub Pages when the default branch changes.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "pygbag==0.9.3"
+      - run: python tools/build_web.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web-src/polycule-panic/build/web
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

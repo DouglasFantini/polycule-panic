@@ -1,0 +1,61 @@
+"""The main loop: read input, update the current scene, draw, repeat.
+
+The loop is async so the same code runs on the desktop and in a web
+browser (pygbag). In the browser, Python shares one thread with the page,
+so every frame must hand control back with `await asyncio.sleep(0)`,
+otherwise the tab freezes. On the desktop that line costs nothing.
+"""
+
+import asyncio
+import sys
+
+import pygame
+
+from polycule_panic import settings
+from polycule_panic.input import PLAYER_BINDINGS, PlayerInput
+from polycule_panic.scenes import HeroSelectScene, Scene
+
+# True when running inside a web browser through pygbag (WebAssembly).
+IS_WEB = sys.platform == "emscripten"
+
+
+class Game:
+    def __init__(self) -> None:
+        pygame.init()
+        pygame.display.set_caption(settings.TITLE)
+        # SCALED lets the player resize/fullscreen without us changing
+        # any coordinates: we always draw at 960x540. In the browser the
+        # web page does the scaling, so no flags there.
+        flags = 0 if IS_WEB else pygame.SCALED | pygame.RESIZABLE
+        self.screen = pygame.display.set_mode((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), flags)
+        self.clock = pygame.time.Clock()
+        self.player_input = PlayerInput(PLAYER_BINDINGS[0])
+        self.scene: Scene = HeroSelectScene()
+        self.running = True
+
+    async def run(self) -> None:
+        while self.running:
+            # dt = seconds since last frame. Capped so a hiccup (dragging
+            # the window, a breakpoint) doesn't launch everything into space.
+            dt = min(self.clock.tick(settings.FPS) / 1000.0, 1 / 30)
+            self.step(dt)
+            await asyncio.sleep(0)  # let the browser breathe (see top of file)
+        if not IS_WEB:
+            pygame.quit()
+
+    def step(self, dt: float) -> None:
+        """One frame. Separate from run() so tests can drive the game."""
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                self.running = False
+            elif event.type == pygame.KEYDOWN:
+                self._switch(self.scene.handle_key(event.key))
+
+        actions = self.player_input.update(pygame.key.get_pressed())
+        self._switch(self.scene.update(dt, actions))
+        self.scene.draw(self.screen)
+        pygame.display.flip()
+
+    def _switch(self, next_scene: Scene | None) -> None:
+        if next_scene is not None:
+            self.scene = next_scene

@@ -1,0 +1,20 @@
+# Test level: the edge of the Garden of Thorns.
+# One character = one 32x32 tile. Lines starting with '#' are comments.
+#   X  solid ground        P  hero spawn
+#   E  jealous imp         .  empty air
+X........................................................................................X
+X........................................................................................X
+X........................................................................................X
+X........................................................................................X
+X........................................................................................X
+X........................................................................................X
+X.................................XXXXXX.................................................X
+X.................................................................E......................X
+X.......................XXXXX...............XXXXX.............XXXXXXXXX..................X
+X.............................................................................XXXXXX.....X
+X........................................................................................X
+X..P.............E............E..............E......E...........................E........X
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX....XXXXXXXXXXXXXXXXXXXXXXX.....XXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX....XXXXXXXXXXXXXXXXXXXXXXX.....XXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX....XXXXXXXXXXXXXXXXXXXXXXX.....XXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX....XXXXXXXXXXXXXXXXXXXXXXX.....XXXXXXXXXXXXXXXXXXXXXXXX
