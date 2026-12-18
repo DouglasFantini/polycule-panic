@@ -4,6 +4,12 @@ A text file is the simplest possible level editor: open it in any editor,
 draw with letters, save. Later this can be swapped for Tiled (.tmx) maps
 without touching the rest of the game, because the game only uses the
 LevelData this module returns.
+
+The letters:
+    X  solid ground          P  hero start
+    ^  thorns (hurt)         C  checkpoint flag
+    E  jealous imp           G  gossip (flies)
+    B  the boss              |  boss gate: closes behind you
 """
 
 from dataclasses import dataclass, field
@@ -18,6 +24,11 @@ LEVELS_DIR = Path(__file__).resolve().parent.parent / "levels"
 SOLID = "X"
 HERO_SPAWN = "P"
 IMP = "E"
+GOSSIP = "G"
+THORNS = "^"
+CHECKPOINT = "C"
+BOSS = "B"
+GATE = "|"
 
 
 @dataclass
@@ -29,6 +40,11 @@ class LevelData:
     solids: list[pygame.Rect] = field(default_factory=list)
     hero_spawn: tuple[float, float] = (64.0, 64.0)
     imp_spawns: list[tuple[float, float]] = field(default_factory=list)
+    gossip_spawns: list[tuple[float, float]] = field(default_factory=list)
+    thorns: list[pygame.Rect] = field(default_factory=list)
+    checkpoints: list[pygame.Rect] = field(default_factory=list)
+    boss_spawn: tuple[float, float] | None = None
+    gates: list[pygame.Rect] = field(default_factory=list)
 
 
 def parse_level(text: str) -> LevelData:
@@ -42,12 +58,25 @@ def parse_level(text: str) -> LevelData:
     for row_index, row in enumerate(rows):
         y = row_index * t
         for col_index, char in enumerate(row):
+            x = col_index * t
             # Spawns sit on the CENTRE of their tile.
-            centre = (col_index * t + t / 2, y + t / 2)
+            centre = (x + t / 2, y + t / 2)
             if char == HERO_SPAWN:
                 level.hero_spawn = centre
             elif char == IMP:
                 level.imp_spawns.append(centre)
+            elif char == GOSSIP:
+                level.gossip_spawns.append(centre)
+            elif char == THORNS:
+                # Only the lower half hurts, so grazing the tips is fair.
+                level.thorns.append(pygame.Rect(x + 2, y + t // 2, t - 4, t // 2))
+            elif char == CHECKPOINT:
+                # A tall trigger: touching anywhere on the pole counts.
+                level.checkpoints.append(pygame.Rect(x, y - 2 * t, t, 3 * t))
+            elif char == BOSS:
+                level.boss_spawn = centre
+            elif char == GATE:
+                level.gates.append(pygame.Rect(x, y, t, t))
         level.solids.extend(_merge_row(row, y))
     return level
 

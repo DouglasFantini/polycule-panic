@@ -4,13 +4,19 @@ All heroes share one Hero class (entities/hero.py). What makes them
 different is this table: stats, a colour, and which weapon they carry.
 Adding a fifth hero is one more entry here.
 
-The superpowers are listed so the HUD can name them, but they are not
-built yet (they are the next milestone).
+Each hero also has a superpower (entities/superpowers.py), fired with
+the special key once the meter is full.
 """
 
 from dataclasses import dataclass
 from typing import Callable
 
+from polycule_panic.entities.superpowers import (
+    charming_gaze,
+    cuteness_overflow,
+    optimized_blast,
+    white_flood,
+)
 from polycule_panic.entities.weapons import Bow, MagicPen, Weapon, sledgehammer, sword
 
 
@@ -21,7 +27,9 @@ class HeroDef:
     title: str
     color: tuple[int, int, int]  # placeholder box colour
     make_weapon: Callable[[], Weapon]
-    superpower: str
+    superpower: str              # its name, for the menus
+    superpower_text: str         # one line on what it does
+    use_superpower: Callable     # function(hero, world), see superpowers.py
     max_hp: int = 5
     run_speed: float = 300.0     # pixels per second
     jump_speed: float = 820.0    # initial upward speed of a jump
@@ -32,21 +40,25 @@ HEROES: list[HeroDef] = [
     HeroDef(
         key="wren", name="Wren", title="the hopeless romantic archer",
         color=(232, 96, 120), make_weapon=Bow, superpower="Charming gaze",
+        superpower_text="Enemies in front freeze, smitten", use_superpower=charming_gaze,
         run_speed=320,
     ),
     HeroDef(
         key="bram", name="Bram", title="the worrier with a hammer",
         color=(90, 140, 230), make_weapon=sledgehammer, superpower="White flood",
+        superpower_text="Waves of white roll out both ways", use_superpower=white_flood,
         max_hp=7, run_speed=260, jump_speed=780, size=(32, 46),
     ),
     HeroDef(
         key="juniper", name="Juniper", title="the doodling spellcaster",
         color=(186, 120, 230), make_weapon=MagicPen, superpower="Cuteness overflow",
+        superpower_text="Homing hearts, and heal 1", use_superpower=cuteness_overflow,
         max_hp=4, jump_speed=860,
     ),
     HeroDef(
         key="rook", name="Rook", title="the overthinking swordsman",
         color=(240, 170, 70), make_weapon=sword, superpower="Optimized blast",
+        superpower_text="A blast where it hits the most", use_superpower=optimized_blast,
         run_speed=330,
     ),
 ]

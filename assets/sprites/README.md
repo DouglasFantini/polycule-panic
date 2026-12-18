@@ -11,6 +11,8 @@ next run, with no code change.
 | `juniper.png` | Juniper               | 28 x 44           |
 | `rook.png`    | Rook                  | 28 x 44           |
 | `imp.png`     | Jealous imp (enemy)   | 26 x 30           |
+| `gossip.png`  | Gossip (flying enemy) | 30 x 22           |
+| `jealousy.png`| Jealousy (boss)       | 88 x 112          |
 
 Rules for now:
 - Draw the character **facing right**. The game flips it for facing left.
@@ -19,5 +21,7 @@ Rules for now:
 - Transparent background (PNG with alpha).
 
 Animation (several frames per character) comes later, once the art style
-is chosen. Sizes live in `polycule_panic/heroes.py` and can change to fit
-the art.
+is chosen. Hero sizes live in `polycule_panic/heroes.py`, enemy sizes in the
+`SIZE` of each class in `polycule_panic/entities/`. All can change to
+fit the art. Thorns, flags and the boss gate are drawn with simple shapes
+in `world.py` for now; they can become sprites too.
