@@ -75,9 +75,19 @@ def test_winning_level_one_leads_to_level_two():
 
 
 def _no_keys(pressed=()):
+    """A stand-in InputManager where every device presses `pressed`."""
     from polycule_panic.input import ActionState
 
-    return ActionState(held=set(pressed), pressed=set(pressed), released=set())
+    state = ActionState(held=set(pressed), pressed=set(pressed), released=set())
+
+    class Inputs:
+        any = state
+        solo_keyboard = None
+
+        def state_for(self, device):
+            return state
+
+    return Inputs()
 
 
 # --- Alarm clocks -------------------------------------------------------------

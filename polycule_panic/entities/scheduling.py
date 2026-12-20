@@ -93,7 +93,7 @@ class Scheduling(Boss):
     def act(self, dt: float, world: World) -> None:
         self.timer -= dt
         self.age += dt
-        hero_x = world.hero.position.x
+        hero_x = world.nearest_hero(self.position).position.x
         self.body.velocity = (0, self.body.velocity.y)  # it never walks
 
         if self.state == "intro":
@@ -187,7 +187,7 @@ class Scheduling(Boss):
         left, right = world.arena_bounds()
         count = int((right - left) // LANE_WIDTH)
         free_width = 2 if self.enraged else 3
-        hero_lane = int((world.hero.position.x - left) // LANE_WIDTH)
+        hero_lane = int((world.nearest_hero(self.position).position.x - left) // LANE_WIDTH)
         first_free = hero_lane + random.randint(-3, 3) - free_width // 2
         first_free = max(0, min(count - free_width, first_free))
         floor_y = self.rect.bottom

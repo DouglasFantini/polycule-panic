@@ -27,6 +27,7 @@ class Hitbox:
     lifetime: float                 # seconds left before it disappears
     color: tuple[int, int, int] = (255, 255, 255)
     charges_special: bool = True    # landing it fills the superpower meter
+    owner: object = None            # the Hero who made it (set by the World)
     # Remember who we've hit, so one swing hits each enemy only once.
     already_hit: set[int] = field(default_factory=set)
 
@@ -52,6 +53,7 @@ class Projectile:
     through_walls: bool = False    # superpowers ignore the scenery
     charges_special: bool = True   # superpower attacks don't refill the meter
     style: str = "orb"             # how the world draws it: "orb" or "block"
+    owner: object = None           # the Hero who fired it (set by the World)
     already_hit: set[int] = field(default_factory=set)
     dead: bool = False
 

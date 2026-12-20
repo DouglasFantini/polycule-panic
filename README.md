@@ -8,7 +8,11 @@ playable with all four heroes. There is no art yet: every character is a
 coloured box, waiting for the concept artist (see `assets/sprites/`).
 What works today:
 
-- A hero select screen with all four heroes
+- A title screen, a controls page, pause (Esc / Enter / Start) and a
+  game over screen when the team runs out of lives
+- **Local co-op for up to 4 players**: two on one keyboard (arrows and
+  WASD halves) plus one per gamepad. Everyone joins on the hero select
+  screen by pressing jump, and each picks a different hero
 - Run, jump (with coyote time, jump buffering and short hops)
 - Game feel: hit-stop on every hit, smooth trauma-based screen shake
   (set `SCREEN_SHAKE_SCALE = 0` in `settings.py` to switch it off),
@@ -52,18 +56,23 @@ pip install -r requirements-dev.txt
 python -m polycule_panic
 ```
 
-| Key                 | Action                          |
-|---------------------|---------------------------------|
-| Arrows / WASD       | Move, choose hero               |
-| Z / Space / J       | Jump (hold for a higher jump)   |
-| X / K               | Attack (hold and release for Wren's charged shot) |
-| C / L               | Superpower (when the meter is full) |
-| 1 2 3 4             | Swap hero on the spot           |
-| M                   | Mute / unmute                   |
-| F1                  | Show collision boxes            |
-| R                   | Restart the level               |
-| F2                  | Skip to the next level          |
-| Esc                 | Back to hero select             |
+| Action      | Keyboard (arrows) | Keyboard (WASD) | Gamepad        |
+|-------------|-------------------|-----------------|----------------|
+| Move        | Arrows            | W A S D         | Stick / D-pad  |
+| Jump        | Z / Space         | J               | A              |
+| Attack      | X                 | K               | X / B          |
+| Superpower  | C                 | L               | Y / RB         |
+| Pause       | Enter / Esc       | Tab / Esc       | Start          |
+
+Playing alone on the keyboard, both layouts work for you. Also: F1 shows
+collision boxes, and in solo play 1 2 3 4 swaps your hero on the spot and
+R restarts the level. F2 skips to the next level. M mutes or unmutes all sound.
+
+**Co-op rules.** The team shares a pool of lives (4 per player). A hero
+who goes down with none left is out; when everyone is out, it's game over.
+The camera frames the whole team and nobody can walk off screen, so you
+move together. Anyone stuck off screen for a moment jumps back to a
+teammate, and when the boss gate closes everyone is pulled into the arena.
 
 Run the tests with `python -m pytest`.
 
@@ -73,11 +82,12 @@ Run the tests with `python -m pytest`.
 polycule_panic/
   __main__.py      entry point (python -m polycule_panic)
   game.py          the main loop: input -> update -> draw, 60 times a second
-  scenes.py        HeroSelectScene and PlayScene (one is active at a time)
+  scenes.py        hero select (co-op lobby), PlayScene, VictoryScene
+  menus.py         title, controls, pause and game over screens
   campaign.py      the order of the levels, their names and colours
   world.py         everything inside a level, and the order of one frame
   settings.py      every tuning number (gravity, jump feel, colours)
-  input.py         keys -> actions ("jump", "attack"), ready for co-op
+  input.py         keys and gamepads -> actions ("jump", "attack")
   physics.py       pymunk helpers: space, character bodies, ground checks
   level.py         reads levels/*.txt into rectangles and spawn points
   camera.py        smooth follow + screen shake
@@ -99,7 +109,7 @@ assets/music/      drop .ogg music tracks here (see its README)
 tests/             gameplay tests that play the game with scripted keys
 ```
 
-A good reading order: `game.py` -> `scenes.py` -> `world.py` ->
+A good reading order: `game.py` -> `input.py` -> `scenes.py` -> `world.py` ->
 `entities/hero.py` -> `entities/weapons.py` -> `entities/superpowers.py`
 -> `entities/boss.py`.
 
@@ -146,8 +156,10 @@ nothing and nothing breaks. Every name is listed in `audio.SOUNDS` and a
 test checks that no hook in the code has a typo.
 
 **Actions, not keys.** Game code asks "does this player want to jump?",
-never "is Z down?". Remapping keys, adding a gamepad, or adding players
-2 to 4 only touches `input.py`.
+never "is Z down?". `input.py` turns each *device* (half a keyboard or one
+gamepad) into an `ActionState` per frame. Menus read `inputs.any` (every
+device merged), heroes read their own player's device. The World takes one
+ActionState per player and doesn't know what a gamepad is.
 
 ### Try these to learn the code
 
@@ -166,8 +178,7 @@ never "is Z down?". Remapping keys, adding a gamepad, or adding players
 
 ## Next steps (not built yet)
 
-- Local co-op for up to 4 players (more bindings in `input.py`, a list of
-  heroes in `World`, a camera that frames everyone)
+- Revive a teammate who is out (for example at the next checkpoint)
 - Art from the concept artist, then animation frames
 - Sound and music
 - More levels and bosses (scheduling, communication, outside judgment)

@@ -7,7 +7,13 @@ Order of one frame (World.update):
   3. We check attacks against enemies, and enemies, enemy shots and
      thorns against the hero.
   4. Dead things are removed; a fallen or defeated hero respawns at the
-     last checkpoint. Then the boss fight and the win are checked.
+     last checkpoint (it costs one of the team's shared lives). Then the
+     boss fight and the win are checked.
+
+Co-op: `heroes` has one Hero per player, in player order. Lives are shared.
+A hero who goes down with no lives left is out; when everyone is out it is
+game over. The camera frames the whole team, and nobody may walk off the
+screen, so the team moves together.
 
 Keeping this order in one place makes bugs much easier to reason about.
 
@@ -35,20 +41,29 @@ from polycule_panic.input import ActionState
 from polycule_panic.level import LevelData
 
 VICTORY_DELAY = 2.5   # seconds between the boss falling and the win screen
+LEFT_BEHIND_TIME = 1.5  # seconds a co-op hero may be off screen before catching up
 
 # Which boss each boss letter in a level file stands for (see level.py).
 BOSSES: dict[str, type[Boss]] = {"B": Jealousy, "S": Scheduling}
 
 
 class World:
-    def __init__(self, level: LevelData, hero_def: HeroDef, theme: Theme | None = None):
+    def __init__(self, level: LevelData, hero_defs: HeroDef | list[HeroDef], theme: Theme | None = None):
         self.level = level
         self.theme = theme or Theme()
         self.space = physics.create_space()
         for r in level.solids:
             physics.add_static_box(self.space, r.x, r.y, r.width, r.height)
 
-        self.hero = Hero(self.space, hero_def, level.hero_spawn)
+        if isinstance(hero_defs, HeroDef):
+            hero_defs = [hero_defs]
+        self.heroes: list[Hero] = [
+            Hero(self.space, d, self._spawn_spot(level.hero_spawn, i, d)) for i, d in enumerate(hero_defs)
+        ]
+        self.out: set[int] = set()       # players with no lives left
+        self.lives = settings.LIVES_PER_PLAYER * len(self.heroes)
+        self._left_behind = [0.0] * len(self.heroes)
+        self._acting_hero: Hero | None = None  # who is attacking right now
         self.enemies: list[Enemy] = [Imp(self.space, pos) for pos in level.imp_spawns]
         self.enemies += [Gossip(self.space, pos) for pos in level.gossip_spawns]
         self.enemies += [Alarm(self.space, pos) for pos in level.alarm_spawns]
@@ -68,22 +83,53 @@ class World:
         self.gate_closed = False
         self.boss_defeated = False
         self.victory_timer = 0.0
-        self.falls = 0          # how many times the hero went down
+        self.falls = 0          # how many times a hero went down
         self.time = 0.0         # seconds played, for the win screen
 
         self.hitstop_timer = 0.0
-        self._frozen_pressed: set[str] = set()
-        self._frozen_released: set[str] = set()
+        self._frozen_pressed: dict[int, set[str]] = {}   # per player
+        self._frozen_released: dict[int, set[str]] = {}
 
         self.camera = Camera(level.width, level.height)
-        self.camera.follow(self.hero.position, 0, snap=True)
+        self.camera.follow(self._team_centre(), 0, snap=True)
         self.show_debug = False
+
+    # --- The heroes ------------------------------------------------------------
+    @property
+    def hero(self) -> Hero:
+        """Player 1's hero. Handy in solo play and in tests."""
+        return self.heroes[0]
+
+    @property
+    def active_heroes(self) -> list[Hero]:
+        return [h for i, h in enumerate(self.heroes) if i not in self.out]
+
+    def nearest_hero(self, position) -> Hero:
+        """Enemies chase whoever is closest."""
+        target = pygame.Vector2(position)
+        heroes = self.active_heroes or self.heroes
+        return min(heroes, key=lambda h: h.position.distance_squared_to(target))
+
+    def _spawn_spot(self, spawn: tuple[float, float], player: int, hero_def: HeroDef) -> tuple[float, float]:
+        """Line the team up to the right of the spawn, so nobody hides behind
+        anybody. (Heroes don't collide with each other, so a shared spot
+        would also work; it's just hard to see who is who.)"""
+        x, y = spawn[0] + player * 36, spawn[1]
+        box = pygame.Rect(0, 0, hero_def.size[0], settings.TILE_SIZE - 4)  # only check sideways
+        box.center = (round(x), round(y))
+        return (x, y) if box.collidelist(self.level.solids) == -1 else spawn
+
+    def _team_centre(self) -> pygame.Vector2:
+        heroes = self.active_heroes or self.heroes
+        return sum((h.position for h in heroes), pygame.Vector2()) / len(heroes)
 
     # --- Called by weapons, enemies and superpowers ----------------------------
     def add_hitbox(self, hitbox: Hitbox) -> None:
+        hitbox.owner = self._acting_hero
         self.hitboxes.append(hitbox)
 
     def add_projectile(self, projectile: Projectile) -> None:
+        projectile.owner = self._acting_hero
         self.projectiles.append(projectile)
 
     def add_enemy_projectile(self, projectile: Projectile) -> None:
@@ -127,51 +173,83 @@ class World:
         """True once the win screen should show (a moment after the boss falls)."""
         return self.cleared and self.victory_timer >= VICTORY_DELAY
 
-    def swap_hero(self, hero_def: HeroDef) -> None:
-        """Replace the current hero with another one at the same spot.
+    @property
+    def game_over(self) -> bool:
+        """Everyone is out of lives."""
+        return len(self.out) == len(self.heroes)
+
+    def swap_hero(self, hero_def: HeroDef, player: int = 0) -> None:
+        """Replace a player's hero with another one at the same spot.
 
         Health and the superpower meter carry over, so swapping is not a
         free heal.
         """
-        old = self.hero
+        old = self.heroes[player]
         old.remove_from(self.space)
-        self.hero = Hero(self.space, hero_def, tuple(old.body.position))
-        self.hero.facing = old.facing
-        self.hero.body.velocity = old.body.velocity
-        self.hero.hp = min(old.hp, hero_def.max_hp)
-        self.hero.special_meter = old.special_meter
+        new = Hero(self.space, hero_def, tuple(old.body.position))
+        new.facing = old.facing
+        new.body.velocity = old.body.velocity
+        new.hp = min(old.hp, hero_def.max_hp)
+        new.special_meter = old.special_meter
+        self.heroes[player] = new
 
-    def respawn_hero(self) -> None:
-        """Back to the last checkpoint with full health (the meter is kept)."""
+    def respawn_hero(self, player: int = 0) -> None:
+        """Back to the last checkpoint with full health (the meter is kept).
+
+        Costs one shared life. With none left, this player is out.
+        """
         self.falls += 1
         audio.play("hero_down")
-        meter = self.hero.special_meter
-        self.hero.remove_from(self.space)
-        self.hero = Hero(self.space, self.hero.hero_def, self.respawn_point)
-        self.hero.special_meter = meter
-        self.hero.invulnerable_timer = settings.HURT_INVULNERABILITY
-        self.camera.follow(self.hero.position, 0, snap=True)
+        old = self.heroes[player]
+        if self.lives <= 0:
+            self.out.add(player)
+            old.remove_from(self.space)
+            return
+        self.lives -= 1
+        old.remove_from(self.space)
+        new = Hero(self.space, old.hero_def, self.respawn_point)
+        new.special_meter = old.special_meter
+        new.invulnerable_timer = settings.HURT_INVULNERABILITY
+        self.heroes[player] = new
+        if len(self.heroes) == 1:
+            self.camera.follow(new.position, 0, snap=True)
 
     # --- One frame -----------------------------------------------------------
-    def update(self, dt: float, actions: ActionState) -> None:
+    def update(self, dt: float, actions: ActionState | list[ActionState]) -> None:
+        """Advance one frame. `actions` has one ActionState per player."""
+        if isinstance(actions, ActionState):
+            actions = [actions]
+        if self.game_over:
+            return
         if self.hitstop_timer > 0:
             self.hitstop_timer -= dt
-            self._frozen_pressed |= actions.pressed
-            self._frozen_released |= actions.released
+            # Remember presses per player, to replay after the freeze.
+            for i, a in enumerate(actions):
+                self._frozen_pressed.setdefault(i, set()).update(a.pressed)
+                self._frozen_released.setdefault(i, set()).update(a.released)
             self.camera.update_shake(dt)
             return
         if self._frozen_pressed or self._frozen_released:
-            actions = ActionState(
-                held=actions.held,
-                pressed=actions.pressed | self._frozen_pressed,
-                released=actions.released | self._frozen_released,
-            )
-            self._frozen_pressed, self._frozen_released = set(), set()
+            actions = [
+                ActionState(
+                    held=a.held,
+                    pressed=a.pressed | self._frozen_pressed.get(i, set()),
+                    released=a.released | self._frozen_released.get(i, set()),
+                )
+                for i, a in enumerate(actions)
+            ]
+            self._frozen_pressed, self._frozen_released = {}, {}
 
         self.time += 0 if self.cleared else dt
 
         # 1. Decide
-        self.hero.update(dt, actions, self)
+        for i, hero in enumerate(self.heroes):
+            if i in self.out:
+                continue
+            self._acting_hero = hero  # attacks made now belong to this hero
+            hero.update(dt, actions[i] if i < len(actions) else ActionState(), self)
+        self._acting_hero = None
+        self._keep_team_on_screen(dt)
         for enemy in list(self.enemies):  # a copy: the boss can add imps
             enemy.update(dt, self)
         for effect in self.effects:
@@ -194,19 +272,49 @@ class World:
             enemy.remove_from(self.space)
             self.enemies.remove(enemy)
         self.effects = [e for e in self.effects if e.alive]
-        if self.hero.is_dead or self.hero.rect.top > self.level.height:
-            self.respawn_hero()
+        for i, hero in enumerate(self.heroes):
+            if i not in self.out and (hero.is_dead or hero.rect.top > self.level.height):
+                self.respawn_hero(i)
+        if self.game_over:
+            return
         self._update_boss_fight(dt)
 
-        self.camera.follow(self.hero.position, dt)
+        self.camera.follow(self._team_centre(), dt)
 
-    def _hurt_enemy(self, enemy: Enemy, damage: int, knockback, charges_special: bool) -> None:
+    def _keep_team_on_screen(self, dt: float) -> None:
+        """Co-op: nobody walks off the edge of the screen, and anyone stuck
+        off screen for a moment jumps back to a teammate."""
+        heroes = self.active_heroes
+        if len(heroes) < 2:
+            return
+        left = self.camera.offset.x + 8
+        right = left + settings.SCREEN_WIDTH - 16
+        view = pygame.Rect(round(self.camera.offset.x), round(self.camera.offset.y),
+                           settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT)
+        for i, hero in enumerate(self.heroes):
+            if i in self.out:
+                continue
+            vx, vy = hero.body.velocity
+            r = hero.rect
+            if (r.left <= left and vx < 0) or (r.right >= right and vx > 0):
+                hero.body.velocity = (0, vy)
+            if view.colliderect(r):
+                self._left_behind[i] = 0.0
+                continue
+            self._left_behind[i] += dt
+            if self._left_behind[i] >= LEFT_BEHIND_TIME:
+                self._left_behind[i] = 0.0
+                buddy = max((h for h in heroes if h is not hero), key=lambda h: h.position.x)
+                hero.teleport(tuple(buddy.position))
+                hero.invulnerable_timer = settings.HURT_INVULNERABILITY
+
+    def _hurt_enemy(self, enemy: Enemy, damage: int, knockback, charges_special: bool, owner=None) -> None:
         if not enemy.targetable:
             return
         enemy.take_hit(damage, knockback)
         audio.play("enemy_hit")
         if charges_special:
-            self.hero.gain_special(damage)
+            (owner or self.hero).gain_special(damage)
         if enemy.is_dead:
             if enemy is not self.boss:  # the boss has its own sound, below
                 audio.play("enemy_defeat")
@@ -220,13 +328,13 @@ class World:
         if kx:
             self.camera.kick(2 if kx > 0 else -2, 0)  # the view leans with the blow
 
-    def _hurt_hero(self, damage: int, from_x: float) -> bool:
-        """Every way the hero gets hurt goes through here, for the same feel."""
-        if not self.hero.take_hit(damage, from_x):
+    def _hurt_hero(self, hero: Hero, damage: int, from_x: float) -> bool:
+        """Every way a hero gets hurt goes through here, for the same feel."""
+        if not hero.take_hit(damage, from_x):
             return False
         self.hitstop(settings.HITSTOP_HERO_HURT)
         self.camera.shake(5 + 2 * damage)
-        self.camera.kick(6 if self.hero.body.position.x >= from_x else -6, -3)
+        self.camera.kick(6 if hero.body.position.x >= from_x else -6, -3)
         return True
 
     def _update_hitboxes(self, dt: float) -> None:
@@ -234,7 +342,7 @@ class World:
             for enemy in self.enemies:
                 if id(enemy) not in hitbox.already_hit and hitbox.rect.colliderect(enemy.rect):
                     hitbox.already_hit.add(id(enemy))
-                    self._hurt_enemy(enemy, hitbox.damage, hitbox.knockback, hitbox.charges_special)
+                    self._hurt_enemy(enemy, hitbox.damage, hitbox.knockback, hitbox.charges_special, hitbox.owner)
             hitbox.update(dt)
         self.hitboxes = [h for h in self.hitboxes if h.alive]
 
@@ -249,21 +357,24 @@ class World:
                     continue
                 p.already_hit.add(id(enemy))
                 push = p.vel.normalize() * p.knockback if p.vel.length() else pygame.Vector2()
-                self._hurt_enemy(enemy, p.damage, (push.x, -150), p.charges_special)
+                self._hurt_enemy(enemy, p.damage, (push.x, -150), p.charges_special, p.owner)
                 if not p.pierce:
                     p.dead = True
                     break
         self.projectiles = [p for p in self.projectiles if p.alive]
 
     def _update_enemy_projectiles(self, dt: float) -> None:
-        hero_rect = self.hero.rect
+        heroes = self.active_heroes
         for p in self.enemy_projectiles:
             p.update(dt, [])
             if self._hits_scenery(p.rect):
                 p.dead = True
-            elif p.rect.colliderect(hero_rect):
-                p.dead = True
-                self._hurt_hero(p.damage, p.pos.x)
+                continue
+            for hero in heroes:
+                if p.rect.colliderect(hero.rect):
+                    p.dead = True
+                    self._hurt_hero(hero, p.damage, p.pos.x)
+                    break
         self.enemy_projectiles = [p for p in self.enemy_projectiles if p.alive]
 
     def _hits_scenery(self, rect: pygame.Rect) -> bool:
@@ -272,35 +383,43 @@ class World:
         return rect.collidelist(self.level.solids) != -1
 
     def _check_enemy_contact(self) -> None:
-        hero_rect = self.hero.rect
-        for enemy in self.enemies:
-            if not enemy.harmless and enemy.rect.colliderect(hero_rect):
-                self._hurt_hero(enemy.CONTACT_DAMAGE, enemy.body.position.x)
-                break
+        for hero in self.active_heroes:
+            hero_rect = hero.rect
+            for enemy in self.enemies:
+                if not enemy.harmless and enemy.rect.colliderect(hero_rect):
+                    self._hurt_hero(hero, enemy.CONTACT_DAMAGE, enemy.body.position.x)
+                    break
 
     def _check_thorns(self) -> None:
-        hero_rect = self.hero.rect
-        for thorn in self.level.thorns:
-            if thorn.colliderect(hero_rect):
-                if self._hurt_hero(1, thorn.centerx):
-                    vx, _ = self.hero.body.velocity
-                    self.hero.body.velocity = (vx, -650)  # bounce up out of the thorns
-                break
+        for hero in self.active_heroes:
+            hero_rect = hero.rect
+            for thorn in self.level.thorns:
+                if thorn.colliderect(hero_rect):
+                    if self._hurt_hero(hero, 1, thorn.centerx):
+                        vx, _ = hero.body.velocity
+                        hero.body.velocity = (vx, -650)  # bounce up out of the thorns
+                    break
 
     def _check_checkpoints(self) -> None:
-        hero_rect = self.hero.rect
-        for i, flag in enumerate(self.level.checkpoints):
-            if i not in self.reached_checkpoints and flag.colliderect(hero_rect):
-                self.reached_checkpoints.add(i)
-                audio.play("checkpoint")
-                self.respawn_point = (flag.centerx, flag.bottom - self.hero.hero_def.size[1] / 2 - 2)
+        for hero in self.active_heroes:
+            hero_rect = hero.rect
+            for i, flag in enumerate(self.level.checkpoints):
+                if i not in self.reached_checkpoints and flag.colliderect(hero_rect):
+                    self.reached_checkpoints.add(i)
+                    audio.play("checkpoint")
+                    self.respawn_point = (flag.centerx, flag.bottom - hero.hero_def.size[1] / 2 - 2)
 
     def _update_boss_fight(self, dt: float) -> None:
         if self.boss is None:
             return
         # Walk far enough into the arena and the gate slams shut behind you.
-        if not self.gate_closed and self.gate and self.hero.rect.left > self.gate.right + 2 * settings.TILE_SIZE:
+        # In co-op, anyone still outside is pulled in with the leader.
+        leader = max(self.active_heroes, key=lambda h: h.position.x)
+        if not self.gate_closed and self.gate and leader.rect.left > self.gate.right + 2 * settings.TILE_SIZE:
             self.gate_closed = True
+            for hero in self.active_heroes:
+                if hero.rect.left <= self.gate.right:
+                    hero.teleport(tuple(leader.position))
             physics.add_static_box(self.space, self.gate.x, self.gate.y, self.gate.width, self.gate.height)
             self.camera.lock(self.gate.left, self.level.width)
             self.camera.shake(8)
@@ -339,7 +458,8 @@ class World:
 
         for enemy in self.enemies:
             enemy.draw(surface, cam)
-        self.hero.draw(surface, cam)
+        for hero in self.active_heroes:
+            hero.draw(surface, cam)
         for p in self.projectiles:
             pygame.draw.rect(surface, p.color, cam.apply(p.rect), border_radius=6)
         for p in self.enemy_projectiles:
@@ -353,7 +473,8 @@ class World:
     def _draw_debug(self, surface: pygame.Surface) -> None:
         """F1 in game: outline every collision box. Great for tuning attacks."""
         cam = self.camera
-        pygame.draw.rect(surface, (0, 255, 255), cam.apply(self.hero.rect), 1)
+        for hero in self.active_heroes:
+            pygame.draw.rect(surface, (0, 255, 255), cam.apply(hero.rect), 1)
         for enemy in self.enemies:
             pygame.draw.rect(surface, (255, 80, 80), cam.apply(enemy.rect), 1)
         for hitbox in self.hitboxes:

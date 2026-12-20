@@ -1,39 +1,90 @@
-"""Turns raw keys into game *actions* like "jump" or "attack".
+"""Turns raw keys and gamepad buttons into game *actions* like "jump".
 
 Why: the hero code should never ask "is the Z key down?". It asks
-"does this player want to jump?". Then remapping keys, adding a gamepad,
-or adding players 2-4 for local co-op only touches this file.
+"does this player want to jump?". So remapping keys, adding a gamepad, or
+adding players 2-4 only touches this file.
+
+The pieces:
+    InputDevice     anything a person can hold: one half of the keyboard,
+                    or one gamepad. Each frame it says which actions are held.
+    ActionState     what one device did this frame (held / pressed / released).
+    InputManager    reads every device once per frame. Menus use `any`
+                    (all devices merged), the game uses `state_for(device)`.
+
+Up to four players: two can share the keyboard (arrows + Z/X/C, and
+WASD + J/K/L), and every gamepad plugged in adds one more.
 """
 
+from __future__ import annotations
+
+import sys
 from dataclasses import dataclass, field
 
 import pygame
 
-ACTIONS = ("left", "right", "up", "down", "jump", "attack", "special")
+ACTIONS = ("left", "right", "up", "down", "jump", "attack", "special", "pause", "back")
+
+# --- Keyboard ------------------------------------------------------------------
+# Two halves, so two people can share one keyboard. When only one person
+# plays on the keyboard they get BOTH halves merged (see SOLO_KEYBOARD).
+ARROWS_KEYS: dict[str, tuple[int, ...]] = {
+    "left": (pygame.K_LEFT,),
+    "right": (pygame.K_RIGHT,),
+    "up": (pygame.K_UP,),
+    "down": (pygame.K_DOWN,),
+    "jump": (pygame.K_z, pygame.K_SPACE),
+    "attack": (pygame.K_x,),
+    "special": (pygame.K_c,),
+    "pause": (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_p),
+    "back": (pygame.K_ESCAPE, pygame.K_BACKSPACE),
+}
+WASD_KEYS: dict[str, tuple[int, ...]] = {
+    "left": (pygame.K_a,),
+    "right": (pygame.K_d,),
+    "up": (pygame.K_w,),
+    "down": (pygame.K_s,),
+    "jump": (pygame.K_j,),
+    "attack": (pygame.K_k,),
+    "special": (pygame.K_l,),
+    "pause": (pygame.K_ESCAPE, pygame.K_TAB),
+    "back": (pygame.K_ESCAPE,),
+}
 
 
-# One binding per player. Player 1 has two layouts so both arrows+Z/X and
-# WASD+J/K work. Players 2-4 can be added here when co-op arrives.
-PLAYER_BINDINGS: list[dict[str, tuple[int, ...]]] = [
-    {
-        "left": (pygame.K_LEFT, pygame.K_a),
-        "right": (pygame.K_RIGHT, pygame.K_d),
-        "up": (pygame.K_UP, pygame.K_w),
-        "down": (pygame.K_DOWN, pygame.K_s),
-        "jump": (pygame.K_z, pygame.K_SPACE, pygame.K_j),
-        "attack": (pygame.K_x, pygame.K_k),
-        "special": (pygame.K_c, pygame.K_l),
-    },
-]
+def merge_bindings(*bindings: dict[str, tuple[int, ...]]) -> dict[str, tuple[int, ...]]:
+    merged: dict[str, tuple[int, ...]] = {}
+    for b in bindings:
+        for action, keys in b.items():
+            merged[action] = tuple(dict.fromkeys(merged.get(action, ()) + keys))
+    return merged
+
+
+SOLO_KEYBOARD = merge_bindings(ARROWS_KEYS, WASD_KEYS)
+
+# --- Gamepads ------------------------------------------------------------------
+# Button numbers for an Xbox-style pad. Desktop SDL and the browser's
+# Gamepad API agree on the face buttons and bumpers, but not on Start
+# or the d-pad, so those have a browser version.
+IS_WEB = sys.platform == "emscripten"
+PAD_A, PAD_B, PAD_X, PAD_Y, PAD_LB, PAD_RB = 0, 1, 2, 3, 4, 5
+PAD_BUTTONS: dict[str, tuple[int, ...]] = {
+    "jump": (PAD_A,),
+    "attack": (PAD_X, PAD_B),
+    "special": (PAD_Y, PAD_RB),
+    "back": (PAD_B,),
+    "pause": (9,) if IS_WEB else (7,),    # Start
+}
+WEB_DPAD = {"up": 12, "down": 13, "left": 14, "right": 15}
+STICK_DEADZONE = 0.5
 
 
 @dataclass
 class ActionState:
     """What one player is doing with the controls during this frame.
 
-    held:     the action's key is down right now
-    pressed:  the key went down THIS frame (use for jump, attack)
-    released: the key went up THIS frame (use for variable jump height)
+    held:     the action's button is down right now
+    pressed:  the button went down THIS frame (use for jump, attack)
+    released: the button went up THIS frame (use for variable jump height)
     """
 
     held: set[str] = field(default_factory=set)
@@ -45,24 +96,125 @@ class ActionState:
         """-1 for left, +1 for right, 0 for neither (or both)."""
         return ("right" in self.held) - ("left" in self.held)
 
+    def next(self, held: set[str]) -> ActionState:
+        """The state for this frame, given last frame's state and what is held now."""
+        return ActionState(held=held, pressed=held - self.held, released=self.held - held)
 
-class PlayerInput:
-    """Reads the keyboard once per frame for one player."""
 
-    def __init__(self, bindings: dict[str, tuple[int, ...]]):
+class InputDevice:
+    """One thing a player holds. Subclasses say which actions are held."""
+
+    name = "device"
+
+    def read(self, keys) -> set[str]:
+        raise NotImplementedError
+
+    @property
+    def connected(self) -> bool:
+        return True
+
+
+class KeyboardDevice(InputDevice):
+    def __init__(self, name: str, bindings: dict[str, tuple[int, ...]]):
+        self.name = name
         self.bindings = bindings
-        self.state = ActionState()
 
-    def update(self, keys: pygame.key.ScancodeWrapper) -> ActionState:
-        held = {
-            action
-            for action, key_list in self.bindings.items()
-            if any(keys[k] for k in key_list)
-        }
-        previous = self.state.held
-        self.state = ActionState(
-            held=held,
-            pressed=held - previous,
-            released=previous - held,
-        )
-        return self.state
+    def read(self, keys) -> set[str]:
+        return {action for action, key_list in self.bindings.items() if any(keys[k] for k in key_list)}
+
+
+class GamepadDevice(InputDevice):
+    def __init__(self, joystick: pygame.joystick.JoystickType):
+        self.joystick = joystick
+        self.instance_id = joystick.get_instance_id()
+        self.name = f"Gamepad {joystick.get_instance_id() + 1}"
+        self._connected = True
+
+    @property
+    def connected(self) -> bool:
+        return self._connected
+
+    def disconnect(self) -> None:
+        self._connected = False
+
+    def _button(self, index: int) -> bool:
+        return index < self.joystick.get_numbuttons() and bool(self.joystick.get_button(index))
+
+    def read(self, keys) -> set[str]:
+        if not self._connected:
+            return set()
+        held = {action for action, buttons in PAD_BUTTONS.items() if any(self._button(b) for b in buttons)}
+        # Left stick
+        if self.joystick.get_numaxes() >= 2:
+            x, y = self.joystick.get_axis(0), self.joystick.get_axis(1)
+            if x < -STICK_DEADZONE:
+                held.add("left")
+            if x > STICK_DEADZONE:
+                held.add("right")
+            if y < -STICK_DEADZONE:
+                held.add("up")
+            if y > STICK_DEADZONE:
+                held.add("down")
+        # D-pad: a "hat" on desktop, four buttons in the browser
+        if self.joystick.get_numhats() > 0:
+            hx, hy = self.joystick.get_hat(0)
+            if hx < 0:
+                held.add("left")
+            if hx > 0:
+                held.add("right")
+            if hy > 0:
+                held.add("up")
+            if hy < 0:
+                held.add("down")
+        if IS_WEB:
+            held |= {action for action, b in WEB_DPAD.items() if self._button(b)}
+        return held
+
+
+class InputManager:
+    """Reads every device once per frame.
+
+    `any` merges all devices, for menus where whoever presses first wins.
+    `state_for(device)` is one device's own state, for the heroes.
+    """
+
+    def __init__(self) -> None:
+        self.arrows = KeyboardDevice("Keyboard (arrows)", ARROWS_KEYS)
+        self.wasd = KeyboardDevice("Keyboard (WASD)", WASD_KEYS)
+        self.solo_keyboard = KeyboardDevice("Keyboard", SOLO_KEYBOARD)
+        self.gamepads: dict[int, GamepadDevice] = {}
+        self.states: dict[InputDevice, ActionState] = {}
+        self.any = ActionState()
+        # Plain pygame needs this before joysticks work.
+        if not pygame.joystick.get_init():
+            pygame.joystick.init()
+
+    @property
+    def devices(self) -> list[InputDevice]:
+        """Devices a player can join with (the solo keyboard is not one)."""
+        return [self.arrows, self.wasd, *self.gamepads.values()]
+
+    def handle_event(self, event: pygame.event.Event) -> None:
+        """Pass pygame events here so plugged/unplugged gamepads are noticed."""
+        if event.type == pygame.JOYDEVICEADDED:
+            joystick = pygame.joystick.Joystick(event.device_index)
+            pad = GamepadDevice(joystick)
+            self.gamepads[pad.instance_id] = pad
+        elif event.type == pygame.JOYDEVICEREMOVED:
+            pad = self.gamepads.pop(event.instance_id, None)
+            if pad is not None:
+                pad.disconnect()
+
+    def update(self, keys=None) -> None:
+        if keys is None:
+            keys = pygame.key.get_pressed()
+        all_held: set[str] = set()
+        for device in (*self.devices, self.solo_keyboard):
+            held = device.read(keys)
+            self.states[device] = self.states.get(device, ActionState()).next(held)
+            all_held |= held
+        self.any = self.any.next(all_held)
+
+    def state_for(self, device: InputDevice) -> ActionState:
+        return self.states.get(device, ActionState())
+

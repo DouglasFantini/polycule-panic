@@ -179,7 +179,7 @@ class Gossip(Enemy):
 
     def act(self, dt: float, world: World) -> None:
         self.age += dt
-        hero_pos = world.hero.position
+        hero_pos = world.nearest_hero(self.position).position
         to_hero = hero_pos - self.position
         if to_hero.length() > self.NOTICE_RANGE:
             self.body.velocity = (0, 0)
@@ -241,7 +241,7 @@ class Alarm(Enemy):
         if not physics.is_on_ground(self.body):
             return  # mid-hop: let physics carry it
         self.body.velocity = (0, self.body.velocity.y)
-        to_hero = world.hero.position - self.position
+        to_hero = world.nearest_hero(self.position).position - self.position
         if self.rattling:
             self.rattle_timer -= dt
             if self.rattle_timer <= 0:

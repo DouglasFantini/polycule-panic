@@ -92,6 +92,10 @@ SOUNDS: dict[str, str] = {
     "checkpoint": "a checkpoint flag is reached",
     "menu_move": "moving between choices in a menu",
     "menu_select": "confirming a choice in a menu",
+    "menu_back": "backing out of a choice (unlock a hero, leave the lobby)",
+    "player_join": "a new player joins on the hero select screen",
+    "pause": "the game is paused or unpaused",
+    "game_over": "the team is out of lives",
 }
 
 MUSIC: dict[str, str] = {
@@ -275,6 +279,10 @@ PLACEHOLDERS: dict[str, list[tuple[str, float, float, float]]] = {
     "checkpoint": [("triangle", 784, 784, 0.08), ("triangle", 1046, 1046, 0.16)],
     "menu_move": [("square", 660, 660, 0.03)],
     "menu_select": [("square", 660, 660, 0.05), ("square", 990, 990, 0.08)],
+    "menu_back": [("square", 990, 660, 0.06)],
+    "player_join": [("square", 523, 523, 0.06), ("square", 784, 784, 0.06), ("square", 1046, 1046, 0.1)],
+    "pause": [("triangle", 880, 880, 0.05), ("triangle", 660, 660, 0.07)],
+    "game_over": [("triangle", 392, 392, 0.2), ("triangle", 330, 330, 0.2), ("triangle", 262, 250, 0.6)],
 }
 
 SYNTH_RATE = 22050  # samples per second; plenty for beeps

@@ -43,6 +43,10 @@ beep on the next run. No code change needed.
 | `checkpoint.ogg` | a checkpoint flag is reached |
 | `menu_move.ogg` | moving between choices in a menu |
 | `menu_select.ogg` | confirming a choice in a menu |
+| `menu_back.ogg` | backing out of a choice (unlock a hero, leave the lobby) |
+| `player_join.ogg` | a new player joins on the hero select screen |
+| `pause.ogg` | the game is paused or unpaused |
+| `game_over.ogg` | the team is out of lives |
 
 Rules:
 - Use **.ogg** (Ogg Vorbis). It works on the desktop and in the browser
