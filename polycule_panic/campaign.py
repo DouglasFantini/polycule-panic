@@ -1,0 +1,69 @@
+"""The order of the levels, and what makes each one look different.
+
+Adding a level is two steps:
+  1. draw it in levels/<file>.txt (see level.py for the letters)
+  2. add a LevelInfo to LEVELS below
+
+Beating a level's boss takes you to the next one in the list. Beating
+the last one goes back to hero select.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from polycule_panic import settings
+
+
+@dataclass(frozen=True)
+class Theme:
+    """Placeholder colours for a level, until the real art arrives."""
+
+    background: tuple[int, int, int] = settings.BG_COLOR
+    tile: tuple[int, int, int] = settings.TILE_COLOR
+    tile_edge: tuple[int, int, int] = settings.TILE_EDGE_COLOR
+    hazard: tuple[int, int, int] = (150, 60, 80)   # thorns and the boss gate
+
+
+@dataclass(frozen=True)
+class LevelInfo:
+    file: str           # levels/<file>.txt
+    name: str           # shown on the win screen
+    win_line: str       # the win screen headline
+    theme: Theme = Theme()
+
+
+LEVELS: list[LevelInfo] = [
+    LevelInfo(
+        file="garden_of_thorns",
+        name="The Garden of Thorns",
+        win_line="The Garden of Thorns is safe",
+    ),
+    LevelInfo(
+        file="clockwork_calendar",
+        name="The Clockwork Calendar",
+        win_line="Everyone found a free evening",
+        theme=Theme(
+            background=(30, 32, 52),
+            tile=(120, 96, 60),          # old brass
+            tile_edge=(200, 165, 95),
+            hazard=(205, 95, 105),       # deadline spikes
+        ),
+    ),
+]
+
+
+def level_info(file: str) -> LevelInfo:
+    for info in LEVELS:
+        if info.file == file:
+            return info
+    return LevelInfo(file=file, name=file, win_line="Level clear")
+
+
+def next_level(file: str) -> LevelInfo | None:
+    """The level after `file`, or None if it was the last one."""
+    files = [info.file for info in LEVELS]
+    if file not in files:
+        return None
+    index = files.index(file) + 1
+    return LEVELS[index] if index < len(LEVELS) else None
