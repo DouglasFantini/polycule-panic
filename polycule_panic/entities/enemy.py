@@ -168,7 +168,7 @@ class Gossip(Enemy):
 
     def act(self, dt: float, world: World) -> None:
         self.age += dt
-        hero_pos = world.hero.position
+        hero_pos = world.nearest_hero(self.position).position
         to_hero = hero_pos - self.position
         if to_hero.length() > self.NOTICE_RANGE:
             self.body.velocity = (0, 0)

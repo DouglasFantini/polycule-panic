@@ -35,3 +35,7 @@ TILE_EDGE_COLOR = (98, 160, 104)
 TEXT_COLOR = (240, 240, 240)
 ENEMY_COLOR = (120, 200, 90)
 ENEMY_EYE_COLOR = (20, 255, 120)
+
+# --- Lives and co-op --------------------------------------------------------
+MAX_PLAYERS = 4
+LIVES_PER_PLAYER = 4    # the team shares a pool of this many lives per player

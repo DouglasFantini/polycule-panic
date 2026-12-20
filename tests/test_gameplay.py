@@ -38,7 +38,7 @@ def hero_def(name):
 def run(world, frames, held=(), pressed_first=()):
     """Simulate `frames` frames holding `held`; `pressed_first` on frame 1 only.
 
-    Like the real PlayerInput, we remember last frame's keys (stored on the
+    Like the real InputManager, we remember last frame's keys (stored on the
     world object) so "pressed" and "released" are worked out correctly.
     """
     for i in range(frames):
