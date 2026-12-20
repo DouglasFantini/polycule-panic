@@ -51,6 +51,7 @@ class Projectile:
     knockback: float = 200.0
     through_walls: bool = False    # superpowers ignore the scenery
     charges_special: bool = True   # superpower attacks don't refill the meter
+    style: str = "orb"             # how the world draws it: "orb" or "block"
     already_hit: set[int] = field(default_factory=set)
     dead: bool = False
 

@@ -1,7 +1,8 @@
 """Screens of the game. Only one scene is active at a time.
 
-    HeroSelectScene  ->  PlayScene  ->  VictoryScene  ->  HeroSelectScene
-                        (Esc goes back to hero select)
+    HeroSelectScene  ->  PlayScene  ->  VictoryScene  ->  PlayScene (next level)
+                        (Esc goes back      (after the last level:
+                         to hero select)     back to HeroSelectScene)
 
 A scene has three methods. Game.run() calls them every frame:
     handle_key(key)       a key was pressed (for one-off keys like Esc)
@@ -14,12 +15,13 @@ from __future__ import annotations
 import pygame
 
 from polycule_panic import art, settings
+from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level
 from polycule_panic.heroes import HEROES, HeroDef
 from polycule_panic.input import ActionState
 from polycule_panic.level import load_level
 from polycule_panic.world import World
 
-FIRST_LEVEL = "garden_of_thorns"
+FIRST_LEVEL = LEVELS[0].file
 
 
 class Scene:
@@ -79,7 +81,8 @@ class HeroSelectScene(Scene):
 class PlayScene(Scene):
     def __init__(self, hero_def: HeroDef, level_name: str = FIRST_LEVEL):
         self.level_name = level_name
-        self.world = World(load_level(level_name), hero_def)
+        self.info = level_info(level_name)
+        self.world = World(load_level(level_name), hero_def, self.info.theme)
         self.banner_timer = 0.0  # shows the boss's name when the fight starts
         self.was_fighting = False
 
@@ -90,6 +93,10 @@ class PlayScene(Scene):
             self.world.show_debug = not self.world.show_debug
         if key == pygame.K_r:
             return PlayScene(self.world.hero.hero_def, self.level_name)
+        if key == pygame.K_F2:
+            # Skip to the next level (handy for testing later levels).
+            following = next_level(self.level_name) or LEVELS[0]
+            return PlayScene(self.world.hero.hero_def, following.file)
         # 1-4: swap hero on the spot (handy for testing all four)
         if pygame.K_1 <= key < pygame.K_1 + len(HEROES):
             self.world.swap_hero(HEROES[key - pygame.K_1])
@@ -102,7 +109,7 @@ class PlayScene(Scene):
         self.was_fighting = self.world.boss_fight
         self.banner_timer = max(0.0, self.banner_timer - dt)
         if self.world.won:
-            return VictoryScene(self.world)
+            return VictoryScene(self.world, self.info)
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -131,16 +138,15 @@ class PlayScene(Scene):
         if world.boss is not None and world.boss_fight:
             self._draw_boss_bar(surface, world.boss)
 
-        help_text = "Move: arrows/WASD  Jump: Z  Attack: X  Super: C  Swap hero: 1-4  Restart: R  Hitboxes: F1  Menu: Esc"
+        help_text = "Move: arrows/WASD  Jump: Z  Attack: X  Super: C  Swap: 1-4  Restart: R  Hitboxes: F1  Next level: F2  Menu: Esc"
         surface.blit(art.text(help_text, 20, (170, 170, 180)), (16, settings.SCREEN_HEIGHT - 24))
 
         if self.banner_timer > 0 and world.boss is not None:
             boss = world.boss
-            _center(surface, art.text(boss.NAME.upper(), 72, (150, 230, 120)), settings.SCREEN_WIDTH // 2, 180)
+            _center(surface, art.text(boss.NAME.upper(), 72, boss.BANNER_COLOR), settings.SCREEN_WIDTH // 2, 180)
             _center(surface, art.text(boss.SUBTITLE, 32, settings.TEXT_COLOR), settings.SCREEN_WIDTH // 2, 230)
-        if world.boss_defeated:
-            lines = ["Jealousy was only the fear of losing someone.", "It shrinks into a little green bird and flies home."]
-            for i, line in enumerate(lines):
+        if world.boss_defeated and world.boss is not None:
+            for i, line in enumerate(world.boss.DEFEAT_LINES):
                 _center(surface, art.text(line, 32, (255, 230, 140)), settings.SCREEN_WIDTH // 2, 200 + i * 36)
 
     def _draw_boss_bar(self, surface: pygame.Surface, boss) -> None:
@@ -149,12 +155,14 @@ class PlayScene(Scene):
         pygame.draw.rect(surface, (40, 40, 50), bar.inflate(6, 6), border_radius=6)
         fill = bar.copy()
         fill.width = round(w * max(0, boss.hp) / boss.MAX_HP)
-        pygame.draw.rect(surface, (110, 200, 90), fill, border_radius=4)
+        pygame.draw.rect(surface, boss.BAR_COLOR, fill, border_radius=4)
         _center(surface, art.text(boss.NAME, 22, settings.TEXT_COLOR), bar.centerx, bar.top - 14)
 
 
 class VictoryScene(Scene):
-    def __init__(self, world: World):
+    def __init__(self, world: World, info: LevelInfo):
+        self.info = info
+        self.next = next_level(info.file)
         self.hero_def = world.hero.hero_def
         self.time = world.time
         self.falls = world.falls
@@ -163,13 +171,15 @@ class VictoryScene(Scene):
     def update(self, dt: float, actions: ActionState) -> Scene | None:
         self.wait -= dt
         if self.wait <= 0 and actions.pressed & {"jump", "attack"}:
+            if self.next is not None:
+                return PlayScene(self.hero_def, self.next.file)
             return HeroSelectScene(HEROES.index(self.hero_def))
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill(settings.BG_COLOR)
+        surface.fill(self.info.theme.background)
         w = settings.SCREEN_WIDTH
-        _center(surface, art.text("The Garden of Thorns is safe", 56, (255, 230, 140)), w // 2, 150)
+        _center(surface, art.text(self.info.win_line, 56, (255, 230, 140)), w // 2, 150)
         minutes, seconds = divmod(int(self.time), 60)
         lines = [
             f"Hero: {self.hero_def.name}",
@@ -178,7 +188,11 @@ class VictoryScene(Scene):
         ]
         for i, line in enumerate(lines):
             _center(surface, art.text(line, 32, settings.TEXT_COLOR), w // 2, 250 + i * 40)
-        _center(surface, art.text("Z or Space to play again", 24, (180, 180, 190)), w // 2, 470)
+        if self.next is not None:
+            prompt = f"Z or Space: on to {self.next.name}"
+        else:
+            prompt = "You beat every level! Z or Space to play again"
+        _center(surface, art.text(prompt, 24, (180, 180, 190)), w // 2, 470)
 
 
 def _center(surface: pygame.Surface, image: pygame.Surface, x: int, y: int) -> None:
