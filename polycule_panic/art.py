@@ -42,6 +42,11 @@ def get_sprite(name: str, size: tuple[int, int], color: tuple[int, int, int], la
     return _placeholder(size, color, label)
 
 
+def has_sprite(name: str) -> bool:
+    """True once the artist has dropped assets/sprites/<name>.png in."""
+    return (SPRITES_DIR / f"{name}.png").exists()
+
+
 def _placeholder(size: tuple[int, int], color: tuple[int, int, int], label: str) -> pygame.Surface:
     surface = pygame.Surface(size, pygame.SRCALPHA)
     rect = surface.get_rect()

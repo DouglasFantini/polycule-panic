@@ -1,8 +1,10 @@
-"""The small enemies of the Garden of Thorns.
+"""The small enemies.
 
 Enemy       what every enemy shares: health, getting hit, being charmed
 Imp         a jealous imp that patrols back and forth on the ground
 Gossip      a flying whisper that follows you and spits rumours
+Alarm       a little alarm clock that rattles, then hops at you
+            (the Clockwork Calendar)
 
 The boss (entities/boss.py) is an Enemy too, so attacks, superpowers and
 the world treat all of them the same way.
@@ -37,6 +39,7 @@ class Enemy:
     STUN_TIME = 0.35             # after a hit it flies back instead of acting
     CHARM_RESIST = 1.0           # the boss shrugs off charms faster (0.4)
     MASS = 1.0
+    KNOCKBACK_TAKEN = 1.0        # <1 for enemies that barely budge when hit
 
     def __init__(self, space: pymunk.Space, position: tuple[float, float]):
         self.space = space
@@ -96,7 +99,8 @@ class Enemy:
         self.stun_timer = self.STUN_TIME
         self.flash_timer = 0.1
         self.charm_timer = 0.0  # a hit breaks the spell
-        self.body.velocity = knockback
+        kx, ky = knockback
+        self.body.velocity = (kx * self.KNOCKBACK_TAKEN, ky * self.KNOCKBACK_TAKEN)
 
     def charm(self, seconds: float) -> None:
         if self.targetable:
@@ -111,7 +115,13 @@ class Enemy:
         sprite = art.get_sprite(self.SPRITE, self.SIZE, color, "")
         if self.direction < 0:
             sprite = pygame.transform.flip(sprite, True, False)
-        surface.blit(sprite, camera.apply(self.rect))
+        screen_rect = camera.apply(self.rect)
+        if self.flash_timer > 0:
+            # Squashed by the blow for as long as it flashes white.
+            w, h = screen_rect.width, screen_rect.height
+            sprite = pygame.transform.scale(sprite, (round(w * 1.25), round(h * 0.8)))
+            screen_rect = sprite.get_rect(midbottom=screen_rect.midbottom)
+        surface.blit(sprite, screen_rect)
         if self.charm_timer > 0:
             draw_heart(surface, camera.apply_point((self.rect.centerx, self.rect.top - 12)), 7)
 
@@ -159,6 +169,7 @@ class Gossip(Enemy):
     NOTICE_RANGE = 460      # starts following when the hero is this close
     SHOOT_RANGE = 400
     SHOOT_EVERY = 2.4       # seconds between rumours
+    KNOCKBACK_TAKEN = 0.7   # no gravity, so it would drift a long way
 
     def __init__(self, space: pymunk.Space, position: tuple[float, float]):
         super().__init__(space, position)
@@ -197,6 +208,69 @@ class Gossip(Enemy):
                     lifetime=2.5,
                 )
             )
+
+
+class Alarm(Enemy):
+    """A hopping alarm clock: it RATTLES (the telegraph), then jumps at you.
+
+    The jump uses the same maths as Jealousy's leap (boss.py): pick an
+    upward speed, work out how long we are in the air, and divide the
+    distance by that time to get the sideways speed.
+    """
+
+    SPRITE = "alarm"
+    SIZE = (26, 26)
+    COLOR = (225, 185, 90)
+    MAX_HP = 2
+    NOTICE_RANGE = 420
+    REST_TIME = 1.3          # seconds sitting still between hops
+    RATTLE_TIME = 0.4        # seconds of shaking before a hop
+    HOP_SPEED = 620.0        # upward speed of a hop
+    MAX_HOP_DISTANCE = 160   # it is an alarm clock, not an athlete
+
+    def __init__(self, space: pymunk.Space, position: tuple[float, float]):
+        super().__init__(space, position)
+        self.rest_timer = self.REST_TIME
+        self.rattle_timer = 0.0
+
+    @property
+    def rattling(self) -> bool:
+        return self.rattle_timer > 0
+
+    def act(self, dt: float, world: World) -> None:
+        if not physics.is_on_ground(self.body):
+            return  # mid-hop: let physics carry it
+        self.body.velocity = (0, self.body.velocity.y)
+        to_hero = world.hero.position - self.position
+        if self.rattling:
+            self.rattle_timer -= dt
+            if self.rattle_timer <= 0:
+                self._hop(to_hero.x)
+            return
+        self.rest_timer -= dt
+        if self.rest_timer <= 0 and to_hero.length() < self.NOTICE_RANGE:
+            self.direction = 1 if to_hero.x > 0 else -1
+            self.rattle_timer = self.RATTLE_TIME
+            audio.play("alarm_rattle")
+
+    def _hop(self, dx: float) -> None:
+        flight_time = 2 * self.HOP_SPEED / settings.GRAVITY
+        dx = max(-self.MAX_HOP_DISTANCE, min(self.MAX_HOP_DISTANCE, dx))
+        self.body.velocity = (dx / flight_time, -self.HOP_SPEED)
+        self.rest_timer = self.REST_TIME
+
+    def draw(self, surface: pygame.Surface, camera: Camera) -> None:
+        # Shake sideways while rattling, so the hop is never a surprise.
+        shake = 3 * math.sin(self.rattle_timer * 80) if self.rattling else 0
+        color = (255, 255, 255) if self.flash_timer > 0 else self.COLOR
+        sprite = art.get_sprite(self.SPRITE, self.SIZE, color, "")
+        screen = camera.apply(self.rect).move(round(shake), 0)
+        surface.blit(sprite, screen)
+        # Two little bells on top: the placeholder says "alarm clock".
+        for side in (-1, 1):
+            pygame.draw.circle(surface, (250, 220, 130), (screen.centerx + side * 9, screen.top - 2), 5)
+        if self.charm_timer > 0:
+            draw_heart(surface, camera.apply_point((self.rect.centerx, self.rect.top - 14)), 7)
 
 
 def draw_heart(surface: pygame.Surface, center: tuple[int, int], size: int, color=(255, 110, 160)) -> None:

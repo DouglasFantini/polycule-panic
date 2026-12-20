@@ -82,6 +82,12 @@ SOUNDS: dict[str, str] = {
     "boss_spit": "the boss spits a fan of eyes",
     "boss_enrage": "the boss is at half health and gets angry",
     "boss_defeat": "the boss is beaten",
+    "sched_double_book": "Scheduling marks the BUSY lanes",
+    "sched_blocks": "Scheduling's calendar blocks fall",
+    "sched_ring": "Scheduling fires a ring of hour-orbs",
+    "sched_vanish": "Scheduling fades out to reschedule",
+    "sched_alarm": "Scheduling reappears with an alarm shockwave",
+    "alarm_rattle": "an alarm clock enemy rattles before it hops",
     # Level and menus
     "checkpoint": "a checkpoint flag is reached",
     "menu_move": "moving between choices in a menu",
@@ -91,7 +97,9 @@ SOUNDS: dict[str, str] = {
 MUSIC: dict[str, str] = {
     "title": "hero select screen",
     "garden_of_thorns": "the first level",
+    "clockwork_calendar": "the second level",
     "boss_jealousy": "the Jealousy boss fight",
+    "boss_scheduling": "the Scheduling boss fight",
     "victory": "the win screen",
 }
 
@@ -258,6 +266,12 @@ PLACEHOLDERS: dict[str, list[tuple[str, float, float, float]]] = {
     "boss_spit": [("saw", 200, 500, 0.12)],
     "boss_enrage": [("saw", 100, 300, 0.3), ("saw", 100, 300, 0.3)],
     "boss_defeat": [("square", 400, 300, 0.15), ("square", 300, 200, 0.15), ("square", 200, 60, 0.5)],
+    "sched_double_book": [("square", 880, 880, 0.08), ("rest", 0, 0, 0.04), ("square", 880, 880, 0.08)],
+    "sched_blocks": [("noise", 500, 100, 0.3)],
+    "sched_ring": [("triangle", 1568, 1568, 0.05), ("triangle", 1175, 1175, 0.12)],
+    "sched_vanish": [("sine", 900, 200, 0.25)],
+    "sched_alarm": [("square", 1400, 1400, 0.05), ("square", 1200, 1200, 0.05), ("square", 1400, 1400, 0.05), ("noise", 400, 60, 0.25)],
+    "alarm_rattle": [("square", 1800, 1700, 0.12)],
     "checkpoint": [("triangle", 784, 784, 0.08), ("triangle", 1046, 1046, 0.16)],
     "menu_move": [("square", 660, 660, 0.03)],
     "menu_select": [("square", 660, 660, 0.05), ("square", 990, 990, 0.08)],
@@ -292,7 +306,9 @@ def _synth(notes: list[tuple[str, float, float, float]]) -> bytes:
             t = i / count                      # 0 -> 1 across the note
             hz = start_hz + (end_hz - start_hz) * t
             phase = (phase + hz / SYNTH_RATE) % 1.0
-            if shape == "square":
+            if shape == "rest":
+                value = 0.0
+            elif shape == "square":
                 value = 1.0 if phase < 0.5 else -1.0
             elif shape == "triangle":
                 value = 4 * abs(phase - 0.5) - 1

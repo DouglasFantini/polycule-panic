@@ -34,6 +34,12 @@ beep on the next run. No code change needed.
 | `boss_spit.ogg` | the boss spits a fan of eyes |
 | `boss_enrage.ogg` | the boss is at half health and gets angry |
 | `boss_defeat.ogg` | the boss is beaten |
+| `sched_double_book.ogg` | Scheduling marks the BUSY lanes |
+| `sched_blocks.ogg` | Scheduling's calendar blocks fall |
+| `sched_ring.ogg` | Scheduling fires a ring of hour-orbs |
+| `sched_vanish.ogg` | Scheduling fades out to reschedule |
+| `sched_alarm.ogg` | Scheduling reappears with an alarm shockwave |
+| `alarm_rattle.ogg` | an alarm clock enemy rattles before it hops |
 | `checkpoint.ogg` | a checkpoint flag is reached |
 | `menu_move.ogg` | moving between choices in a menu |
 | `menu_select.ogg` | confirming a choice in a menu |

@@ -27,6 +27,25 @@ JUMP_BUFFER = 0.12      # seconds a jump press is remembered before landing
 JUMP_CUT = 0.45         # releasing jump early multiplies upward speed by this
 MAX_FALL_SPEED = 1100.0
 HURT_INVULNERABILITY = 1.0  # seconds of blinking after being hit
+APEX_HANG_SPEED = 140.0  # near the top of a HELD jump (|vertical speed| below this)...
+APEX_GRAVITY = 0.5       # ...gravity is this much weaker, for a moment of hang time
+CORNER_CORRECTION = 8    # pixels the hero slides around a ceiling corner instead of bonking
+HERO_KNOCKBACK = (320.0, -420.0)  # speed the hero is thrown at when hurt (x away, y up)
+HURT_STUN = 0.25         # seconds without steering after being hurt
+
+# --- Game feel: hit-stop and screen shake -------------------------------------
+# Hit-stop freezes the whole world for a few frames when a hit lands, so
+# every hit feels like it connected. The camera keeps shaking meanwhile.
+HITSTOP_PER_DAMAGE = 0.03   # seconds frozen per point of damage dealt
+HITSTOP_KILL = 0.09         # a finishing blow freezes a little longer
+HITSTOP_HERO_HURT = 0.12    # getting hurt freezes the longest: you notice
+HITSTOP_MAX = 0.15          # never freeze longer than this in one go
+# Screen shake uses "trauma" (0..1). Hits add trauma, it fades over time,
+# and the shake is trauma squared, so big hits shake hard and calm fast.
+SCREEN_SHAKE_SCALE = 1.0    # 0 switches screen shake off (motion-sensitive players)
+MAX_SHAKE = 16.0            # shake in pixels at full trauma
+SHAKE_DECAY = 1.8           # trauma lost per second
+KICK_RETURN = 18.0          # how fast a directional camera kick springs back
 
 # --- Colours (placeholders until the real art arrives) ----------------------
 BG_COLOR = (34, 40, 49)
