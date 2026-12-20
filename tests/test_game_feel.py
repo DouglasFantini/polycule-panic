@@ -165,7 +165,7 @@ def test_hurt_hero_is_knocked_away_from_the_hit():
     world = World(parse_level(FLAT), rook())
     settle(world)
     x = world.hero.position.x
-    assert world._hurt_hero(1, from_x=x + 50)  # hit from the right
+    assert world._hurt_hero(world.hero, 1, from_x=x + 50)  # hit from the right
     assert world.hero.body.velocity.x < 0 and world.hero.body.velocity.y < 0
     assert world.hitstop_timer > 0
 

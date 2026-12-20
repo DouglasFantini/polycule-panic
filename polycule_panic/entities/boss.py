@@ -124,7 +124,7 @@ class Jealousy(Boss):
 
     def act(self, dt: float, world: World) -> None:
         self.timer -= dt
-        hero_x = world.hero.position.x
+        hero_x = world.nearest_hero(self.position).position.x
         on_ground = physics.is_on_ground(self.body)
         vx, vy = self.body.velocity
         speed_up = 1.3 if self.enraged else 1.0
@@ -240,7 +240,7 @@ class Jealousy(Boss):
 
     def _spit(self, world: World) -> None:
         count = 5 if self.enraged else 3
-        aim = world.hero.position - self.position
+        aim = world.nearest_hero(self.position).position - self.position
         if aim.length_squared() == 0:
             aim = pygame.Vector2(self.direction, 0)
         aim.scale_to_length(330)

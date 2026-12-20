@@ -12,8 +12,9 @@ import sys
 import pygame
 
 from polycule_panic import settings
-from polycule_panic.input import PLAYER_BINDINGS, PlayerInput
-from polycule_panic.scenes import HeroSelectScene, Scene
+from polycule_panic.input import InputManager
+from polycule_panic.menus import TitleScene
+from polycule_panic.scenes import Scene
 
 # True when running inside a web browser through pygbag (WebAssembly).
 IS_WEB = sys.platform == "emscripten"
@@ -29,8 +30,8 @@ class Game:
         flags = 0 if IS_WEB else pygame.SCALED | pygame.RESIZABLE
         self.screen = pygame.display.set_mode((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), flags)
         self.clock = pygame.time.Clock()
-        self.player_input = PlayerInput(PLAYER_BINDINGS[0])
-        self.scene: Scene = HeroSelectScene()
+        self.inputs = InputManager()  # keyboard halves + every gamepad
+        self.scene: Scene = TitleScene()
         self.running = True
 
     async def run(self) -> None:
@@ -50,9 +51,13 @@ class Game:
                 self.running = False
             elif event.type == pygame.KEYDOWN:
                 self._switch(self.scene.handle_key(event.key))
+            else:
+                self.inputs.handle_event(event)  # gamepads plugged in/out
 
-        actions = self.player_input.update(pygame.key.get_pressed())
-        self._switch(self.scene.update(dt, actions))
+        self.inputs.update()
+        self._switch(self.scene.update(dt, self.inputs))
+        if getattr(self.scene, "quit", False):  # "Quit" on the title screen
+            self.running = False
         self.scene.draw(self.screen)
         pygame.display.flip()
 
