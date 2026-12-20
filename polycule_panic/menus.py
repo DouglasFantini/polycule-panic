@@ -121,7 +121,7 @@ class ControlsScene:
         notes = [
             "Up to 4 players: two can share the keyboard, plus one per gamepad.",
             "Playing alone on the keyboard? Both layouts work for you.",
-            "F1 shows hitboxes. In solo play, 1-4 swaps your hero.",
+            "F1 shows hitboxes, F2 skips a level. Solo: 1-4 swaps your hero.",
         ]
         for i, note in enumerate(notes):
             center(surface, art.text(note, 24, DIM), w // 2, 420 + i * 28)

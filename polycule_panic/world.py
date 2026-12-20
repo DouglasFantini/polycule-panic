@@ -16,6 +16,10 @@ game over. The camera frames the whole team, and nobody may walk off the
 screen, so the team moves together.
 
 Keeping this order in one place makes bugs much easier to reason about.
+
+Hit-stop: when a hit lands, World.hitstop() freezes steps 1-4 for a few
+frames (the camera keeps shaking). Buttons pressed during the freeze are
+saved and replayed on the first frame after it, so no jump gets lost.
 """
 
 from __future__ import annotations
@@ -24,10 +28,13 @@ import pygame
 
 from polycule_panic import art, physics, settings
 from polycule_panic.camera import Camera
+from polycule_panic.campaign import Theme
 from polycule_panic.entities.attacks import Hitbox, Projectile
-from polycule_panic.entities.boss import Jealousy
-from polycule_panic.entities.enemy import Enemy, Gossip, Imp
+from polycule_panic.entities.boss import Boss, Jealousy
+from polycule_panic.entities.enemy import Alarm, Enemy, Gossip, Imp
+from polycule_panic.entities.scheduling import Scheduling
 from polycule_panic.entities.hero import Hero
+from polycule_panic.entities.particles import pop
 from polycule_panic.entities.superpowers import Effect
 from polycule_panic.heroes import HeroDef
 from polycule_panic.input import ActionState
@@ -36,10 +43,14 @@ from polycule_panic.level import LevelData
 VICTORY_DELAY = 2.5   # seconds between the boss falling and the win screen
 LEFT_BEHIND_TIME = 1.5  # seconds a co-op hero may be off screen before catching up
 
+# Which boss each boss letter in a level file stands for (see level.py).
+BOSSES: dict[str, type[Boss]] = {"B": Jealousy, "S": Scheduling}
+
 
 class World:
-    def __init__(self, level: LevelData, hero_defs: HeroDef | list[HeroDef]):
+    def __init__(self, level: LevelData, hero_defs: HeroDef | list[HeroDef], theme: Theme | None = None):
         self.level = level
+        self.theme = theme or Theme()
         self.space = physics.create_space()
         for r in level.solids:
             physics.add_static_box(self.space, r.x, r.y, r.width, r.height)
@@ -55,9 +66,10 @@ class World:
         self._acting_hero: Hero | None = None  # who is attacking right now
         self.enemies: list[Enemy] = [Imp(self.space, pos) for pos in level.imp_spawns]
         self.enemies += [Gossip(self.space, pos) for pos in level.gossip_spawns]
-        self.boss: Jealousy | None = None
+        self.enemies += [Alarm(self.space, pos) for pos in level.alarm_spawns]
+        self.boss: Boss | None = None
         if level.boss_spawn is not None:
-            self.boss = Jealousy(self.space, level.boss_spawn)
+            self.boss = BOSSES[level.boss_letter](self.space, level.boss_spawn)
             self.enemies.append(self.boss)
 
         self.hitboxes: list[Hitbox] = []
@@ -73,6 +85,10 @@ class World:
         self.victory_timer = 0.0
         self.falls = 0          # how many times a hero went down
         self.time = 0.0         # seconds played, for the win screen
+
+        self.hitstop_timer = 0.0
+        self._frozen_pressed: dict[int, set[str]] = {}   # per player
+        self._frozen_released: dict[int, set[str]] = {}
 
         self.camera = Camera(level.width, level.height)
         self.camera.follow(self._team_centre(), 0, snap=True)
@@ -124,6 +140,16 @@ class World:
 
     def spawn_enemy(self, enemy: Enemy) -> None:
         self.enemies.append(enemy)
+
+    def hitstop(self, seconds: float) -> None:
+        """Freeze the action for a moment. Overlapping freezes don't add up."""
+        self.hitstop_timer = max(self.hitstop_timer, min(seconds, settings.HITSTOP_MAX))
+
+    def solid_rects(self) -> list[pygame.Rect]:
+        """Every rectangle the hero can't pass through right now."""
+        if self.gate_closed and self.gate:
+            return self.level.solids + [self.gate]
+        return self.level.solids
 
     def arena_bounds(self) -> tuple[float, float]:
         """Left and right edge of the boss arena, in world pixels."""
@@ -194,6 +220,25 @@ class World:
             actions = [actions]
         if self.game_over:
             return
+        if self.hitstop_timer > 0:
+            self.hitstop_timer -= dt
+            # Remember presses per player, to replay after the freeze.
+            for i, a in enumerate(actions):
+                self._frozen_pressed.setdefault(i, set()).update(a.pressed)
+                self._frozen_released.setdefault(i, set()).update(a.released)
+            self.camera.update_shake(dt)
+            return
+        if self._frozen_pressed or self._frozen_released:
+            actions = [
+                ActionState(
+                    held=a.held,
+                    pressed=a.pressed | self._frozen_pressed.get(i, set()),
+                    released=a.released | self._frozen_released.get(i, set()),
+                )
+                for i, a in enumerate(actions)
+            ]
+            self._frozen_pressed, self._frozen_released = {}, {}
+
         self.time += 0 if self.cleared else dt
 
         # 1. Decide
@@ -268,6 +313,25 @@ class World:
         enemy.take_hit(damage, knockback)
         if charges_special:
             (owner or self.hero).gain_special(damage)
+        if enemy.is_dead:
+            self.hitstop(settings.HITSTOP_KILL)
+            self.camera.shake(5)
+            self.add_effect(pop(enemy.rect.center, enemy.COLOR))
+        else:
+            self.hitstop(settings.HITSTOP_PER_DAMAGE * damage)
+            self.camera.shake(1.5 * damage)
+        kx = knockback[0]
+        if kx:
+            self.camera.kick(2 if kx > 0 else -2, 0)  # the view leans with the blow
+
+    def _hurt_hero(self, hero: Hero, damage: int, from_x: float) -> bool:
+        """Every way a hero gets hurt goes through here, for the same feel."""
+        if not hero.take_hit(damage, from_x):
+            return False
+        self.hitstop(settings.HITSTOP_HERO_HURT)
+        self.camera.shake(5 + 2 * damage)
+        self.camera.kick(6 if hero.body.position.x >= from_x else -6, -3)
+        return True
 
     def _update_hitboxes(self, dt: float) -> None:
         for hitbox in self.hitboxes:
@@ -305,8 +369,7 @@ class World:
             for hero in heroes:
                 if p.rect.colliderect(hero.rect):
                     p.dead = True
-                    if hero.take_hit(p.damage, p.pos.x):
-                        self.camera.shake(4)
+                    self._hurt_hero(hero, p.damage, p.pos.x)
                     break
         self.enemy_projectiles = [p for p in self.enemy_projectiles if p.alive]
 
@@ -320,8 +383,7 @@ class World:
             hero_rect = hero.rect
             for enemy in self.enemies:
                 if not enemy.harmless and enemy.rect.colliderect(hero_rect):
-                    if hero.take_hit(enemy.CONTACT_DAMAGE, enemy.body.position.x):
-                        self.camera.shake(4)
+                    self._hurt_hero(hero, enemy.CONTACT_DAMAGE, enemy.body.position.x)
                     break
 
     def _check_thorns(self) -> None:
@@ -329,7 +391,7 @@ class World:
             hero_rect = hero.rect
             for thorn in self.level.thorns:
                 if thorn.colliderect(hero_rect):
-                    if hero.take_hit(1, thorn.centerx):
+                    if self._hurt_hero(hero, 1, thorn.centerx):
                         vx, _ = hero.body.velocity
                         hero.body.velocity = (vx, -650)  # bounce up out of the thorns
                     break
@@ -359,6 +421,8 @@ class World:
             self.boss.wake_up()
         if self.boss_fight and self.boss.is_dead:
             self.boss_defeated = True
+            self.hitstop(settings.HITSTOP_MAX)  # the big moment: hold it
+            self.camera.shake(settings.MAX_SHAKE)
             # The imps it called calm down and leave with it.
             for enemy in list(self.enemies):
                 enemy.remove_from(self.space)
@@ -369,18 +433,19 @@ class World:
 
     # --- Drawing -------------------------------------------------------------
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill(settings.BG_COLOR)
+        theme = self.theme
+        surface.fill(theme.background)
         cam = self.camera
         for solid in self.level.solids:
             screen_rect = cam.apply(solid)
-            pygame.draw.rect(surface, settings.TILE_COLOR, screen_rect)
-            pygame.draw.line(surface, settings.TILE_EDGE_COLOR, screen_rect.topleft, screen_rect.topright, 3)
+            pygame.draw.rect(surface, theme.tile, screen_rect)
+            pygame.draw.line(surface, theme.tile_edge, screen_rect.topleft, screen_rect.topright, 3)
         for thorn in self.level.thorns:
-            _draw_thorns(surface, cam.apply(thorn))
+            _draw_thorns(surface, cam.apply(thorn), theme.hazard)
         for i, flag in enumerate(self.level.checkpoints):
             _draw_flag(surface, cam.apply(flag), reached=i in self.reached_checkpoints)
         if self.gate:
-            _draw_gate(surface, cam.apply(self.gate), closed=self.gate_closed)
+            _draw_gate(surface, cam.apply(self.gate), closed=self.gate_closed, color=theme.hazard)
 
         for enemy in self.enemies:
             enemy.draw(surface, cam)
@@ -389,8 +454,7 @@ class World:
         for p in self.projectiles:
             pygame.draw.rect(surface, p.color, cam.apply(p.rect), border_radius=6)
         for p in self.enemy_projectiles:
-            pygame.draw.ellipse(surface, p.color, cam.apply(p.rect))
-            pygame.draw.ellipse(surface, (20, 40, 20), cam.apply(p.rect).inflate(-8, -8))
+            _draw_enemy_projectile(surface, p, cam.apply(p.rect))
         for effect in self.effects:
             effect.draw(surface, cam)
 
@@ -419,7 +483,19 @@ def _union(rects: list[pygame.Rect]) -> pygame.Rect | None:
     return rects[0].unionall(rects[1:]) if rects else None
 
 
-def _draw_thorns(surface: pygame.Surface, rect: pygame.Rect) -> None:
+def _draw_enemy_projectile(surface: pygame.Surface, p: Projectile, rect: pygame.Rect) -> None:
+    """Placeholder shots: an orb with a dark middle, or a calendar block."""
+    if p.style == "block":
+        pygame.draw.rect(surface, (245, 240, 230), rect, border_radius=4)
+        header = pygame.Rect(rect.x, rect.y, rect.width, rect.height // 3)
+        pygame.draw.rect(surface, p.color, header, border_top_left_radius=4, border_top_right_radius=4)
+        pygame.draw.rect(surface, (60, 40, 50), rect, 2, border_radius=4)
+    else:
+        pygame.draw.ellipse(surface, p.color, rect)
+        pygame.draw.ellipse(surface, (20, 40, 20), rect.inflate(-8, -8))
+
+
+def _draw_thorns(surface: pygame.Surface, rect: pygame.Rect, color=(150, 60, 80)) -> None:
     """Placeholder thorns: three dark spikes."""
     spikes = 3
     w = rect.width / spikes
@@ -427,7 +503,7 @@ def _draw_thorns(surface: pygame.Surface, rect: pygame.Rect) -> None:
     for i in range(spikes):
         left = rect.left + i * w
         points = [(left, base), (left + w / 2, rect.top - 8), (left + w, base)]
-        pygame.draw.polygon(surface, (150, 60, 80), points)
+        pygame.draw.polygon(surface, color, points)
 
 
 def _draw_flag(surface: pygame.Surface, rect: pygame.Rect, reached: bool) -> None:
@@ -438,8 +514,8 @@ def _draw_flag(surface: pygame.Surface, rect: pygame.Rect, reached: bool) -> Non
     pygame.draw.polygon(surface, color, [(pole_x, rect.top + 8), (pole_x + 22, rect.top + 16), (pole_x, rect.top + 24)])
 
 
-def _draw_gate(surface: pygame.Surface, rect: pygame.Rect, closed: bool) -> None:
+def _draw_gate(surface: pygame.Surface, rect: pygame.Rect, closed: bool, color=(150, 60, 80)) -> None:
     """Placeholder gate: thorny bars, faint while open, solid once closed."""
-    color = (150, 60, 80) if closed else (70, 60, 75)
+    color = color if closed else (70, 60, 75)
     for x in range(rect.left + 4, rect.right, 10):
         pygame.draw.line(surface, color, (x, rect.top), (x, rect.bottom), 4 if closed else 2)

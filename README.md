@@ -14,6 +14,12 @@ What works today:
   WASD halves) plus one per gamepad. Everyone joins on the hero select
   screen by pressing jump, and each picks a different hero
 - Run, jump (with coyote time, jump buffering and short hops)
+- Game feel: hit-stop on every hit, smooth trauma-based screen shake
+  (set `SCREEN_SHAKE_SCALE = 0` in `settings.py` to switch it off),
+  knockback that scales with the hit, squash and stretch, dust puffs,
+  hang time at the top of a held jump, and corner correction so you
+  slide past ceiling edges instead of bonking. All the numbers are in
+  `polycule_panic/settings.py`
 - Each hero's weapon: Wren's bow (hold to charge a piercing arrow),
   Bram's sledgehammer (slow, huge knockback, screen shake), Juniper's
   magic pen (homing glyphs), Rook's sword (fast swings)
@@ -28,7 +34,16 @@ What works today:
 - **Jealousy**, the boss: the gate closes behind you, and it charges,
   leaps with shockwaves and spits a fan of green eyes. At half health it
   enrages, calls two imps and speeds up
-- A win screen with your time and how many times you fell
+- **The Clockwork Calendar**, level 2: a brass clock tower with deadline
+  spikes, a climb over gear platforms, and alarm clocks that rattle, then
+  hop at you
+- **Scheduling**, the second boss ("four calendars, one Tuesday"): it
+  double-books the arena (calendar blocks rain on every BUSY lane, stand
+  in the FREE slot or hide under a platform), fires a clock ring of
+  twelve hour-orbs with two free hours to slip through, and "reschedules"
+  itself to the far side of the arena. At half health it is OVERBOOKED:
+  two alarm clocks, faster, smaller free slots, double rings
+- A win screen with your time and falls, then on to the next level
 
 ## Run it
 
@@ -51,7 +66,7 @@ python -m polycule_panic
 
 Playing alone on the keyboard, both layouts work for you. Also: F1 shows
 collision boxes, and in solo play 1 2 3 4 swaps your hero on the spot and
-R restarts the level.
+R restarts the level. F2 skips to the next level.
 
 **Co-op rules.** The team shares a pool of lives (4 per player). A hero
 who goes down with none left is out; when everyone is out, it's game over.
@@ -69,6 +84,7 @@ polycule_panic/
   game.py          the main loop: input -> update -> draw, 60 times a second
   scenes.py        hero select (co-op lobby), PlayScene, VictoryScene
   menus.py         title, controls, pause and game over screens
+  campaign.py      the order of the levels, their names and colours
   world.py         everything inside a level, and the order of one frame
   settings.py      every tuning number (gravity, jump feel, colours)
   input.py         keys and gamepads -> actions ("jump", "attack")
@@ -82,8 +98,9 @@ polycule_panic/
     weapons.py     sword, sledgehammer, bow, magic pen
     superpowers.py the four superpowers, and short-lived Effects
     attacks.py     Hitbox and Projectile, what weapons create
-    enemy.py       Enemy base class, the jealous imp and the gossip
-    boss.py        Jealousy, the boss: a state machine
+    enemy.py       Enemy base class, the imp, the gossip, the alarm clock
+    boss.py        Boss base class, and Jealousy: a state machine
+    scheduling.py  Scheduling, the level 2 boss
 levels/            level files: draw levels with letters in a text editor
 assets/sprites/    drop PNGs here to replace the boxes (see its README)
 tests/             gameplay tests that play the game with scripted keys
@@ -146,6 +163,9 @@ ActionState per player and doesn't know what a gamepad is.
 5. Add a fourth boss attack: a new state in `Jealousy.act` and a new
    entry in `attack_cycle`.
 6. Give the gossip a new trick, like diving at you when it's hurt.
+7. Add a third level: draw `levels/<name>.txt`, add a `LevelInfo` to
+   `campaign.py`. For a new boss, subclass `Boss`, give it a letter in
+   `level.py` and add it to `BOSSES` in `world.py`.
 
 ## Next steps (not built yet)
 

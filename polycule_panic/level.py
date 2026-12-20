@@ -9,7 +9,8 @@ The letters:
     X  solid ground          P  hero start
     ^  thorns (hurt)         C  checkpoint flag
     E  jealous imp           G  gossip (flies)
-    B  the boss              |  boss gate: closes behind you
+    A  alarm clock (hops)    |  boss gate: closes behind you
+    B  boss: Jealousy        S  boss: Scheduling
 """
 
 from dataclasses import dataclass, field
@@ -27,8 +28,10 @@ IMP = "E"
 GOSSIP = "G"
 THORNS = "^"
 CHECKPOINT = "C"
-BOSS = "B"
+ALARM = "A"
 GATE = "|"
+# Each boss has its own letter. world.py turns the letter into the boss.
+BOSS_LETTERS = ("B", "S")
 
 
 @dataclass
@@ -43,7 +46,9 @@ class LevelData:
     gossip_spawns: list[tuple[float, float]] = field(default_factory=list)
     thorns: list[pygame.Rect] = field(default_factory=list)
     checkpoints: list[pygame.Rect] = field(default_factory=list)
+    alarm_spawns: list[tuple[float, float]] = field(default_factory=list)
     boss_spawn: tuple[float, float] | None = None
+    boss_letter: str = "B"
     gates: list[pygame.Rect] = field(default_factory=list)
 
 
@@ -73,8 +78,11 @@ def parse_level(text: str) -> LevelData:
             elif char == CHECKPOINT:
                 # A tall trigger: touching anywhere on the pole counts.
                 level.checkpoints.append(pygame.Rect(x, y - 2 * t, t, 3 * t))
-            elif char == BOSS:
+            elif char == ALARM:
+                level.alarm_spawns.append(centre)
+            elif char in BOSS_LETTERS:
                 level.boss_spawn = centre
+                level.boss_letter = char
             elif char == GATE:
                 level.gates.append(pygame.Rect(x, y, t, t))
         level.solids.extend(_merge_row(row, y))

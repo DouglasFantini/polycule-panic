@@ -8,6 +8,7 @@ import pygame
 import pytest
 
 from polycule_panic import settings
+from polycule_panic.campaign import LEVELS
 from polycule_panic.game import Game
 from polycule_panic.heroes import HEROES
 from polycule_panic.input import ActionState, GamepadDevice, InputManager
@@ -219,9 +220,19 @@ def test_game_over_screen_offers_a_retry():
     assert isinstance(d.tap(pygame.K_z), PlayScene)
 
 
-def test_victory_goes_back_to_hero_select_with_the_same_party():
-    play = PlayScene(HEROES[2])
-    d = Driver(VictoryScene(play.world, play.party))
+def test_victory_keeps_the_whole_party_for_the_next_level():
+    play = PlayScene([Player(None, HEROES[2]), Player(None, HEROES[0])])
+    d = Driver(VictoryScene(play.world, play.info, play.party))
+    for _ in range(60):
+        d.frame()
+    following = d.tap(pygame.K_z)
+    assert isinstance(following, PlayScene) and following.level_name != play.level_name
+    assert [p.hero_def.name for p in following.party] == ["Juniper", "Wren"]
+
+
+def test_after_the_last_level_victory_goes_back_to_hero_select():
+    play = PlayScene(HEROES[2], LEVELS[-1].file)
+    d = Driver(VictoryScene(play.world, play.info, play.party))
     for _ in range(60):
         d.frame()
     lobby = d.tap(pygame.K_z)
@@ -287,3 +298,23 @@ def test_game_runs_a_few_frames_from_the_title():
     for _ in range(5):
         game.step(DT)
     assert isinstance(game.scene, TitleScene)
+
+
+def test_hitstop_replays_each_players_own_presses():
+    world = World(parse_level(FLAT_ARENA), HEROES[:2])
+    run_team(world, 30)
+    world.hitstop(0.05)
+    world.update(DT, [ActionState(held={"jump"}, pressed={"jump"}), ActionState()])
+    world.hitstop_timer = 0
+    y0, y1 = world.heroes[0].position.y, world.heroes[1].position.y
+    run_team(world, 10, {"jump"}, set())
+    assert world.heroes[0].position.y < y0 - 20   # P1's jump survived the freeze
+    assert abs(world.heroes[1].position.y - y1) < 2
+
+
+def test_coop_runs_on_every_level():
+    for info in LEVELS:
+        play = PlayScene([Player(None, h) for h in HEROES], info.file)
+        for _ in range(60):
+            play.world.update(DT, [ActionState()] * 4)
+        assert all(h.on_ground for h in play.world.heroes), info.file
