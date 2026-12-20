@@ -30,9 +30,9 @@ import pygame
 from polycule_panic import art, settings
 from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level
 from polycule_panic.heroes import HEROES, HeroDef
-from polycule_panic.input import ActionState, InputDevice, InputManager, KeyboardDevice
+from polycule_panic.input import ActionState, InputDevice, InputManager, KeyboardDevice, confirmed
 from polycule_panic.level import load_level
-from polycule_panic.menus import CONFIRM, DIM, GameOverScene, PauseScene, TitleScene
+from polycule_panic.menus import DIM, GameOverScene, PauseScene, TitleScene
 from polycule_panic.world import World
 
 FIRST_LEVEL = LEVELS[0].file
@@ -98,7 +98,7 @@ class HeroSelectScene(Scene):
             actions = inputs.state_for(device)
             slot = next((s for s in self.slots if s.device is device), None)
             if slot is None:
-                if actions.pressed & CONFIRM and len(self.slots) < settings.MAX_PLAYERS:
+                if confirmed(actions) and len(self.slots) < settings.MAX_PLAYERS:
                     self.slots.append(_Slot(device, self._free_hero()))
                 continue
             if not slot.locked:
@@ -106,13 +106,13 @@ class HeroSelectScene(Scene):
                     slot.cursor = (slot.cursor - 1) % len(HEROES)
                 if "right" in actions.pressed:
                     slot.cursor = (slot.cursor + 1) % len(HEROES)
-                if actions.pressed & CONFIRM and not self._taken(slot.cursor, slot):
-                    slot.locked = True
-                elif "back" in actions.pressed:
+                if "back" in actions.pressed:
                     self.slots.remove(slot)
+                elif confirmed(actions) and not self._taken(slot.cursor, slot):
+                    slot.locked = True
             elif "back" in actions.pressed:
                 slot.locked = False
-            elif actions.pressed & CONFIRM or ("pause" in actions.pressed and "back" not in actions.pressed):
+            elif confirmed(actions) or ("pause" in actions.pressed and "back" not in actions.pressed):
                 start = True
 
         if not had_players and "back" in inputs.any.pressed:
@@ -199,6 +199,7 @@ class PlayScene(Scene):
         # Alone on the keyboard? Then both keyboard layouts work for you.
         keyboard_players = [p for p in party if isinstance(p.device, KeyboardDevice)]
         self._solo_keyboard = len(keyboard_players) == 1
+        self._paused_for: set[int] = set()  # unplugged pads we already paused for
 
     def _actions_for(self, player: Player, inputs: InputManager) -> ActionState:
         device = player.device
@@ -225,8 +226,15 @@ class PlayScene(Scene):
 
     def update(self, dt: float, inputs: InputManager) -> Scene | None:
         actions = [self._actions_for(p, inputs) for p in self.party]
-        if any("pause" in a.pressed for a in actions):
+        # Anyone can pause (Esc works even in a gamepad-only game), and the
+        # game pauses by itself when a player's gamepad comes unplugged.
+        if any("pause" in a.pressed for a in actions) or "pause" in inputs.any.pressed:
             return PauseScene(self)
+        unplugged = {id(p.device) for p in self.party if p.device is not None and not p.device.connected}
+        if unplugged - self._paused_for:
+            self._paused_for = unplugged
+            return PauseScene(self, reason="A gamepad was unplugged. Plug it back in to keep playing.")
+        self._paused_for = unplugged
         self.world.update(dt, actions)
         if self.world.boss_fight and not self.was_fighting:
             self.banner_timer = 2.5
@@ -315,7 +323,7 @@ class VictoryScene(Scene):
 
     def update(self, dt: float, inputs: InputManager) -> Scene | None:
         self.wait -= dt
-        if self.wait <= 0 and inputs.any.pressed & CONFIRM:
+        if self.wait <= 0 and confirmed(inputs.any):
             if self.next is not None:
                 return PlayScene(self.party, self.next.file)
             return HeroSelectScene(inputs, self.party)

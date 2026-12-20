@@ -77,6 +77,37 @@ PAD_BUTTONS: dict[str, tuple[int, ...]] = {
 WEB_DPAD = {"up": 12, "down": 13, "left": 14, "right": 15}
 STICK_DEADZONE = 0.5
 
+# Menus pick with jump or attack, but B is both "attack" and "back", so a
+# press that includes "back" never counts as picking.
+CONFIRM = frozenset({"jump", "attack"})
+
+
+def confirmed(actions: ActionState) -> bool:
+    """True if this frame's press means "pick this" in a menu."""
+    return bool(actions.pressed & CONFIRM) and "back" not in actions.pressed
+
+
+def looks_like_gamepad(joystick) -> bool:
+    """Skip joysticks that aren't gamepads, like a 3D mouse or a flight stick.
+
+    SDL knows most gamepads by name ("is_controller"). For one it doesn't
+    know, we guess: a gamepad has a d-pad and at least 6 buttons.
+    """
+    name = joystick.get_name().lower()
+    if any(word in name for word in ("spacemouse", "3dconnexion", "mouse", "keyboard")):
+        return False
+    if not IS_WEB:
+        try:
+            from pygame._sdl2 import controller
+
+            if controller.is_controller(joystick.get_id()):
+                return True
+        except (ImportError, AttributeError, pygame.error):
+            pass
+    else:
+        return True  # the browser's Gamepad API only lists gamepads
+    return joystick.get_numhats() >= 1 and joystick.get_numbuttons() >= 6
+
 
 @dataclass
 class ActionState:
@@ -124,10 +155,11 @@ class KeyboardDevice(InputDevice):
 
 
 class GamepadDevice(InputDevice):
-    def __init__(self, joystick: pygame.joystick.JoystickType):
+    def __init__(self, joystick: pygame.joystick.JoystickType, number: int = 1):
         self.joystick = joystick
         self.instance_id = joystick.get_instance_id()
-        self.name = f"Gamepad {joystick.get_instance_id() + 1}"
+        self.guid = joystick.get_guid() if hasattr(joystick, "get_guid") else ""
+        self.name = f"Gamepad {number}"
         self._connected = True
 
     @property
@@ -136,6 +168,12 @@ class GamepadDevice(InputDevice):
 
     def disconnect(self) -> None:
         self._connected = False
+
+    def reconnect(self, joystick: pygame.joystick.JoystickType) -> None:
+        """The same kind of pad was plugged back in: keep this player's slot."""
+        self.joystick = joystick
+        self.instance_id = joystick.get_instance_id()
+        self._connected = True
 
     def _button(self, index: int) -> bool:
         return index < self.joystick.get_numbuttons() and bool(self.joystick.get_button(index))
@@ -183,6 +221,7 @@ class InputManager:
         self.wasd = KeyboardDevice("Keyboard (WASD)", WASD_KEYS)
         self.solo_keyboard = KeyboardDevice("Keyboard", SOLO_KEYBOARD)
         self.gamepads: dict[int, GamepadDevice] = {}
+        self.unplugged: list[GamepadDevice] = []  # waiting to be plugged back in
         self.states: dict[InputDevice, ActionState] = {}
         self.any = ActionState()
         # Plain pygame needs this before joysticks work.
@@ -198,12 +237,29 @@ class InputManager:
         """Pass pygame events here so plugged/unplugged gamepads are noticed."""
         if event.type == pygame.JOYDEVICEADDED:
             joystick = pygame.joystick.Joystick(event.device_index)
-            pad = GamepadDevice(joystick)
-            self.gamepads[pad.instance_id] = pad
+            if joystick.get_instance_id() in self.gamepads or not looks_like_gamepad(joystick):
+                return
+            self.add_gamepad(joystick)
         elif event.type == pygame.JOYDEVICEREMOVED:
             pad = self.gamepads.pop(event.instance_id, None)
             if pad is not None:
                 pad.disconnect()
+                self.unplugged.append(pad)
+
+    def add_gamepad(self, joystick) -> GamepadDevice:
+        """A pad was plugged in. If it's the same kind as one that was
+        unplugged, it takes over that pad's player, so their hero keeps working."""
+        guid = joystick.get_guid() if hasattr(joystick, "get_guid") else ""
+        pad = next((p for p in self.unplugged if p.guid == guid), None)
+        if pad is not None:
+            self.unplugged.remove(pad)
+            pad.reconnect(joystick)
+        else:
+            used = {p.name for p in (*self.gamepads.values(), *self.unplugged)}
+            number = next(n for n in range(1, 99) if f"Gamepad {n}" not in used)
+            pad = GamepadDevice(joystick, number)
+        self.gamepads[pad.instance_id] = pad
+        return pad
 
     def update(self, keys=None) -> None:
         if keys is None:
