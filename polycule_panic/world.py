@@ -10,6 +10,10 @@ Order of one frame (World.update):
      last checkpoint. Then the boss fight and the win are checked.
 
 Keeping this order in one place makes bugs much easier to reason about.
+
+Hit-stop: when a hit lands, World.hitstop() freezes steps 1-4 for a few
+frames (the camera keeps shaking). Buttons pressed during the freeze are
+saved and replayed on the first frame after it, so no jump gets lost.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from polycule_panic.entities.boss import Boss, Jealousy
 from polycule_panic.entities.enemy import Alarm, Enemy, Gossip, Imp
 from polycule_panic.entities.scheduling import Scheduling
 from polycule_panic.entities.hero import Hero
+from polycule_panic.entities.particles import pop
 from polycule_panic.entities.superpowers import Effect
 from polycule_panic.heroes import HeroDef
 from polycule_panic.input import ActionState
@@ -66,6 +71,10 @@ class World:
         self.falls = 0          # how many times the hero went down
         self.time = 0.0         # seconds played, for the win screen
 
+        self.hitstop_timer = 0.0
+        self._frozen_pressed: set[str] = set()
+        self._frozen_released: set[str] = set()
+
         self.camera = Camera(level.width, level.height)
         self.camera.follow(self.hero.position, 0, snap=True)
         self.show_debug = False
@@ -85,6 +94,16 @@ class World:
 
     def spawn_enemy(self, enemy: Enemy) -> None:
         self.enemies.append(enemy)
+
+    def hitstop(self, seconds: float) -> None:
+        """Freeze the action for a moment. Overlapping freezes don't add up."""
+        self.hitstop_timer = max(self.hitstop_timer, min(seconds, settings.HITSTOP_MAX))
+
+    def solid_rects(self) -> list[pygame.Rect]:
+        """Every rectangle the hero can't pass through right now."""
+        if self.gate_closed and self.gate:
+            return self.level.solids + [self.gate]
+        return self.level.solids
 
     def arena_bounds(self) -> tuple[float, float]:
         """Left and right edge of the boss arena, in world pixels."""
@@ -134,6 +153,20 @@ class World:
 
     # --- One frame -----------------------------------------------------------
     def update(self, dt: float, actions: ActionState) -> None:
+        if self.hitstop_timer > 0:
+            self.hitstop_timer -= dt
+            self._frozen_pressed |= actions.pressed
+            self._frozen_released |= actions.released
+            self.camera.update_shake(dt)
+            return
+        if self._frozen_pressed or self._frozen_released:
+            actions = ActionState(
+                held=actions.held,
+                pressed=actions.pressed | self._frozen_pressed,
+                released=actions.released | self._frozen_released,
+            )
+            self._frozen_pressed, self._frozen_released = set(), set()
+
         self.time += 0 if self.cleared else dt
 
         # 1. Decide
@@ -172,6 +205,25 @@ class World:
         enemy.take_hit(damage, knockback)
         if charges_special:
             self.hero.gain_special(damage)
+        if enemy.is_dead:
+            self.hitstop(settings.HITSTOP_KILL)
+            self.camera.shake(5)
+            self.add_effect(pop(enemy.rect.center, enemy.COLOR))
+        else:
+            self.hitstop(settings.HITSTOP_PER_DAMAGE * damage)
+            self.camera.shake(1.5 * damage)
+        kx = knockback[0]
+        if kx:
+            self.camera.kick(2 if kx > 0 else -2, 0)  # the view leans with the blow
+
+    def _hurt_hero(self, damage: int, from_x: float) -> bool:
+        """Every way the hero gets hurt goes through here, for the same feel."""
+        if not self.hero.take_hit(damage, from_x):
+            return False
+        self.hitstop(settings.HITSTOP_HERO_HURT)
+        self.camera.shake(5 + 2 * damage)
+        self.camera.kick(6 if self.hero.body.position.x >= from_x else -6, -3)
+        return True
 
     def _update_hitboxes(self, dt: float) -> None:
         for hitbox in self.hitboxes:
@@ -207,8 +259,7 @@ class World:
                 p.dead = True
             elif p.rect.colliderect(hero_rect):
                 p.dead = True
-                if self.hero.take_hit(p.damage, p.pos.x):
-                    self.camera.shake(4)
+                self._hurt_hero(p.damage, p.pos.x)
         self.enemy_projectiles = [p for p in self.enemy_projectiles if p.alive]
 
     def _hits_scenery(self, rect: pygame.Rect) -> bool:
@@ -220,15 +271,14 @@ class World:
         hero_rect = self.hero.rect
         for enemy in self.enemies:
             if not enemy.harmless and enemy.rect.colliderect(hero_rect):
-                if self.hero.take_hit(enemy.CONTACT_DAMAGE, enemy.body.position.x):
-                    self.camera.shake(4)
+                self._hurt_hero(enemy.CONTACT_DAMAGE, enemy.body.position.x)
                 break
 
     def _check_thorns(self) -> None:
         hero_rect = self.hero.rect
         for thorn in self.level.thorns:
             if thorn.colliderect(hero_rect):
-                if self.hero.take_hit(1, thorn.centerx):
+                if self._hurt_hero(1, thorn.centerx):
                     vx, _ = self.hero.body.velocity
                     self.hero.body.velocity = (vx, -650)  # bounce up out of the thorns
                 break
@@ -252,6 +302,8 @@ class World:
             self.boss.wake_up()
         if self.boss_fight and self.boss.is_dead:
             self.boss_defeated = True
+            self.hitstop(settings.HITSTOP_MAX)  # the big moment: hold it
+            self.camera.shake(settings.MAX_SHAKE)
             # The imps it called calm down and leave with it.
             for enemy in list(self.enemies):
                 enemy.remove_from(self.space)

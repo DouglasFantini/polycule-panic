@@ -39,6 +39,7 @@ class Enemy:
     STUN_TIME = 0.35             # after a hit it flies back instead of acting
     CHARM_RESIST = 1.0           # the boss shrugs off charms faster (0.4)
     MASS = 1.0
+    KNOCKBACK_TAKEN = 1.0        # <1 for enemies that barely budge when hit
 
     def __init__(self, space: pymunk.Space, position: tuple[float, float]):
         self.space = space
@@ -98,7 +99,8 @@ class Enemy:
         self.stun_timer = self.STUN_TIME
         self.flash_timer = 0.1
         self.charm_timer = 0.0  # a hit breaks the spell
-        self.body.velocity = knockback
+        kx, ky = knockback
+        self.body.velocity = (kx * self.KNOCKBACK_TAKEN, ky * self.KNOCKBACK_TAKEN)
 
     def charm(self, seconds: float) -> None:
         if self.targetable:
@@ -113,7 +115,13 @@ class Enemy:
         sprite = art.get_sprite(self.SPRITE, self.SIZE, color, "")
         if self.direction < 0:
             sprite = pygame.transform.flip(sprite, True, False)
-        surface.blit(sprite, camera.apply(self.rect))
+        screen_rect = camera.apply(self.rect)
+        if self.flash_timer > 0:
+            # Squashed by the blow for as long as it flashes white.
+            w, h = screen_rect.width, screen_rect.height
+            sprite = pygame.transform.scale(sprite, (round(w * 1.25), round(h * 0.8)))
+            screen_rect = sprite.get_rect(midbottom=screen_rect.midbottom)
+        surface.blit(sprite, screen_rect)
         if self.charm_timer > 0:
             draw_heart(surface, camera.apply_point((self.rect.centerx, self.rect.top - 12)), 7)
 
@@ -161,6 +169,7 @@ class Gossip(Enemy):
     NOTICE_RANGE = 460      # starts following when the hero is this close
     SHOOT_RANGE = 400
     SHOOT_EVERY = 2.4       # seconds between rumours
+    KNOCKBACK_TAKEN = 0.7   # no gravity, so it would drift a long way
 
     def __init__(self, space: pymunk.Space, position: tuple[float, float]):
         super().__init__(space, position)
