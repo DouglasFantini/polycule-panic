@@ -1,0 +1,25 @@
+# The Clockwork Calendar: the second level. Ends in the boss arena (Scheduling).
+# One character = one 32x32 tile. Lines starting with '#' are comments.
+#   X  solid ground        P  hero start        .  empty air
+#   E  imp                 G  gossip (flies)    ^  deadline spikes
+#   A  alarm clock (hops)  C  checkpoint flag   |  boss gate
+#   S  Scheduling, the boss
+# The middle climbs over a long bed of spikes on three gear platforms.
+# The arena platforms are shelter: falling calendar blocks break on them.
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X..................................................................................G..................................................................|.............................X
+X.................................................G...................................................................G...............................|.............................X
+X.........................................................................................................................................G...........|.............................X
+X.....................................................................................................................................................|.............................X
+X.......................................................A.......................XXX................................A..................................|.............................X
+X.....................................................XXXXX.....................................................XXXXXX................................|.....XXXXX.........XXXXX.....X
+X.............XXXXXX.......................................................XXX.......XXX..............................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X..P..................E.................A...^^^^............C.....A.......^^^^^^^^^^^^^^^^^^....E...........A...........^^^^...A....^^^^....C....A....|.C.....................S.....X
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX

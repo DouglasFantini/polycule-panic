@@ -1,4 +1,6 @@
-"""Jealousy, the boss of the Garden of Thorns.
+"""Bosses: the shared Boss base class, and Jealousy (Garden of Thorns).
+
+Scheduling, the second boss, lives in entities/scheduling.py.
 
 The boss is a STATE MACHINE: it is always in exactly one state, and each
 state decides what it does and which state comes next. Reading the
@@ -33,24 +35,22 @@ if TYPE_CHECKING:
     from polycule_panic.world import World
 
 
-class Jealousy(Enemy):
-    NAME = "Jealousy"
-    SUBTITLE = "the green-eyed heart"
-    SPRITE = "jealousy"
-    SIZE = (88, 112)
-    COLOR = (90, 170, 80)
-    MAX_HP = 45
+class Boss(Enemy):
+    """What every boss shares. Each boss writes its own `act` state machine.
+
+    A boss sleeps ("dormant") until the hero walks into its arena, shrugs
+    off knockback, and carries the text the game shows around the fight.
+    """
+
+    NAME = "Boss"
+    SUBTITLE = ""
+    BAR_COLOR = (110, 200, 90)       # health bar at the bottom of the screen
+    BANNER_COLOR = (150, 230, 120)   # its name, when the fight starts
+    DEFEAT_LINES: tuple[str, ...] = ()
     CONTACT_DAMAGE = 1
     CHARM_RESIST = 0.4    # charmed for 40% as long as a small enemy
     MASS = 10.0
-
     INTRO_TIME = 1.6
-    CHARGE_WINDUP = 0.65
-    CHARGE_SPEED = 520.0
-    DIZZY_TIME = 0.9
-    LEAP_HEIGHT_SPEED = 1050.0
-    SPIT_WINDUP = 0.45
-    SHOCKWAVE_SPEED = 380.0
 
     def __init__(self, space, position):
         super().__init__(space, position)
@@ -58,10 +58,6 @@ class Jealousy(Enemy):
         self.state = "dormant"
         self.timer = 0.0
         self.enraged = False
-        self.attack_cycle = ["charge", "leap", "spit"]
-        self.next_attack = 0
-        self.last_attack = ""
-        self.air_time = 0.0
 
     # --- Enemy interface ----------------------------------------------------
     @property
@@ -98,6 +94,33 @@ class Jealousy(Enemy):
     def _enter(self, state: str, timer: float = 0.0) -> None:
         self.state = state
         self.timer = timer
+
+
+class Jealousy(Boss):
+    NAME = "Jealousy"
+    SUBTITLE = "the green-eyed heart"
+    SPRITE = "jealousy"
+    SIZE = (88, 112)
+    COLOR = (90, 170, 80)
+    MAX_HP = 45
+    DEFEAT_LINES = (
+        "Jealousy was only the fear of losing someone.",
+        "It shrinks into a little green bird and flies home.",
+    )
+
+    CHARGE_WINDUP = 0.65
+    CHARGE_SPEED = 520.0
+    DIZZY_TIME = 0.9
+    LEAP_HEIGHT_SPEED = 1050.0
+    SPIT_WINDUP = 0.45
+    SHOCKWAVE_SPEED = 380.0
+
+    def __init__(self, space, position):
+        super().__init__(space, position)
+        self.attack_cycle = ["charge", "leap", "spit"]
+        self.next_attack = 0
+        self.last_attack = ""
+        self.air_time = 0.0
 
     def act(self, dt: float, world: World) -> None:
         self.timer -= dt
