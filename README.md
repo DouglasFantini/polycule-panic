@@ -10,6 +10,12 @@ What works today:
 
 - A hero select screen with all four heroes
 - Run, jump (with coyote time, jump buffering and short hops)
+- Game feel: hit-stop on every hit, smooth trauma-based screen shake
+  (set `SCREEN_SHAKE_SCALE = 0` in `settings.py` to switch it off),
+  knockback that scales with the hit, squash and stretch, dust puffs,
+  hang time at the top of a held jump, and corner correction so you
+  slide past ceiling edges instead of bonking. All the numbers are in
+  `polycule_panic/settings.py`
 - Each hero's weapon: Wren's bow (hold to charge a piercing arrow),
   Bram's sledgehammer (slow, huge knockback, screen shake), Juniper's
   magic pen (homing glyphs), Rook's sword (fast swings)

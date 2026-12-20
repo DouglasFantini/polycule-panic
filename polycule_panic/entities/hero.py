@@ -3,7 +3,13 @@
 Platformer feel comes from a few small tricks, all in update():
 - Coyote time: you can still jump for a moment after running off a ledge.
 - Jump buffer: pressing jump just BEFORE landing still jumps on landing.
-- Jump cut: letting go of jump early makes a shorter hop.
+- Jump cut: letting go of jump early makes a shorter hop (also when the
+  jump came from the buffer and you already let go).
+- Apex hang: gravity eases off at the very top of a held jump.
+- Corner correction: clip a ceiling corner by a few pixels and you slide
+  past it instead of bonking your head.
+- Squash and stretch: the box stretches when it jumps and squashes when
+  it lands. Only the drawing changes, never the collision box.
 - We set horizontal speed directly (with quick acceleration) instead of
   pushing with forces, so the controls feel tight, not slippery.
 """
@@ -16,6 +22,7 @@ import pygame
 import pymunk
 
 from polycule_panic import art, physics, settings
+from polycule_panic.entities import particles
 from polycule_panic.heroes import HeroDef
 
 if TYPE_CHECKING:
@@ -41,6 +48,9 @@ class Hero:
         self.on_ground = False
         self.coyote_timer = 0.0
         self.jump_buffer_timer = 0.0
+        self.jump_held_since_press = False  # for short hops out of the buffer
+        self.fall_speed = 0.0    # last frame's downward speed, to judge landings
+        self.squash = 0.0        # >0 squashed flat, <0 stretched tall; eases to 0
         self.invulnerable_timer = 0.0
         self.hurt_timer = 0.0    # briefly lose control after being hit
         self.special_meter = 0.0  # 0..1, superpower is ready at 1
@@ -72,12 +82,19 @@ class Hero:
 
     # --- Every frame -------------------------------------------------------
     def update(self, dt: float, actions: ActionState, world: World) -> None:
+        was_on_ground = self.on_ground
         self._update_timers(dt, actions)
+        if self.on_ground and not was_on_ground:
+            self._land(world)
         if self.hurt_timer > 0:
             self.hurt_timer -= dt  # knocked back: no steering for a moment
         else:
             self._move_horizontally(dt, actions)
-            self._jump(actions)
+            self._jump(actions, world)
+        self._apex_hang(dt, actions)
+        self._correct_corners(dt, world)
+        self.fall_speed = max(0.0, self.body.velocity.y)
+        self.squash += (0.0 - self.squash) * min(1.0, 14 * dt)  # spring back to normal shape
         self.weapon.update(dt, self, actions, world)
         if "special" in actions.pressed and self.special_ready:
             self.special_meter = 0.0
@@ -92,8 +109,11 @@ class Hero:
 
         if "jump" in actions.pressed:
             self.jump_buffer_timer = settings.JUMP_BUFFER
+            self.jump_held_since_press = True
         else:
             self.jump_buffer_timer = max(0.0, self.jump_buffer_timer - dt)
+        if "jump" in actions.released:
+            self.jump_held_since_press = False
 
         self.invulnerable_timer = max(0.0, self.invulnerable_timer - dt)
 
@@ -114,15 +134,63 @@ class Hero:
         vy = min(vy, settings.MAX_FALL_SPEED)
         self.body.velocity = (vx, vy)
 
-    def _jump(self, actions: ActionState) -> None:
+    def _jump(self, actions: ActionState, world: World) -> None:
         vx, vy = self.body.velocity
         if self.jump_buffer_timer > 0 and self.coyote_timer > 0:
             vy = -self.hero_def.jump_speed  # negative y is UP
+            if not self.jump_held_since_press:
+                # Tapped jump just before landing and already let go:
+                # the player asked for a short hop, so give them one.
+                vy *= settings.JUMP_CUT
             self.jump_buffer_timer = 0.0
             self.coyote_timer = 0.0
+            self.squash = -0.3  # stretch upward
+            world.add_effect(particles.dust(self.rect.midbottom, 0.5))
         elif "jump" in actions.released and vy < 0:
             vy *= settings.JUMP_CUT
         self.body.velocity = (vx, vy)
+
+    def _apex_hang(self, dt: float, actions: ActionState) -> None:
+        """Hold jump and gravity is gentler near the top: easier to aim."""
+        vx, vy = self.body.velocity
+        if not self.on_ground and "jump" in actions.held and abs(vy) < settings.APEX_HANG_SPEED:
+            # pymunk will add GRAVITY*dt; we give back part of it.
+            self.body.velocity = (vx, vy - settings.GRAVITY * (1 - settings.APEX_GRAVITY) * dt)
+
+    def _land(self, world: World) -> None:
+        """Squash and kick up dust. Harder landings squash more."""
+        impact = min(1.0, self.fall_speed / settings.MAX_FALL_SPEED)
+        if impact < 0.2:
+            return
+        self.squash = 0.45 * impact
+        world.add_effect(particles.dust(self.rect.midbottom, impact))
+        if impact > 0.8:
+            world.camera.shake(3)
+
+    def _correct_corners(self, dt: float, world: World) -> None:
+        """Rising into a ceiling edge? Nudge sideways around it if it's close.
+
+        We look one frame ahead: if the box moved up as planned, would it hit
+        a solid? If sliding left or right by a few pixels clears it, slide.
+        """
+        vx, vy = self.body.velocity
+        if vy >= 0:
+            return
+        r = self.rect
+        rise = max(2, round(-vy * dt) + 2)
+        above = pygame.Rect(r.left, r.top - rise, r.width, rise)  # the strip we rise into
+        solids = world.solid_rects()
+        if above.collidelist(solids) == -1:
+            return
+        order = (1, -1) if vx >= 0 else (-1, 1)
+        for shift in range(1, settings.CORNER_CORRECTION + 1):
+            for direction in order:
+                sweep = above.union(r).move(direction * shift, 0)
+                if sweep.collidelist(solids) == -1:
+                    x, y = self.body.position
+                    self.body.position = (x + direction * shift, y)
+                    self.space.reindex_shapes_for_body(self.body)
+                    return
 
     # --- Getting hurt ------------------------------------------------------
     def take_hit(self, damage: int, from_x: float) -> bool:
@@ -131,9 +199,12 @@ class Hero:
             return False
         self.hp -= damage
         self.invulnerable_timer = settings.HURT_INVULNERABILITY
-        self.hurt_timer = 0.25
+        self.hurt_timer = settings.HURT_STUN
         away = 1 if self.body.position.x >= from_x else -1
-        self.body.velocity = (320 * away, -420)
+        kx, ky = settings.HERO_KNOCKBACK
+        heavier = 1 + 0.25 * (damage - 1)  # big hits throw you further
+        self.body.velocity = (kx * away * heavier, ky * heavier)
+        self.squash = 0.3
         return True
 
     def teleport(self, position: tuple[float, float]) -> None:
@@ -154,7 +225,14 @@ class Hero:
         if self.facing < 0:
             sprite = pygame.transform.flip(sprite, True, False)
         screen_rect = camera.apply(self.rect)
-        surface.blit(sprite, screen_rect)
+        if abs(self.squash) > 0.02:
+            # Wider and shorter (or thinner and taller), feet on the ground.
+            w = round(screen_rect.width * (1 + self.squash))
+            h = round(screen_rect.height * (1 - self.squash))
+            sprite = pygame.transform.scale(sprite, (max(1, w), max(1, h)))
+            surface.blit(sprite, sprite.get_rect(midbottom=screen_rect.midbottom))
+        else:
+            surface.blit(sprite, screen_rect)
         if self.special_ready:
             # A soft pulsing outline says "superpower ready".
             pulse = 2 + int(pygame.time.get_ticks() / 120) % 3
