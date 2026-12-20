@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pygame
 
-from polycule_panic import art, physics, settings
+from polycule_panic import art, audio, physics, settings
 from polycule_panic.camera import Camera
 from polycule_panic.entities.attacks import Hitbox, Projectile
 from polycule_panic.entities.boss import Jealousy
@@ -118,6 +118,7 @@ class World:
     def respawn_hero(self) -> None:
         """Back to the last checkpoint with full health (the meter is kept)."""
         self.falls += 1
+        audio.play("hero_down")
         meter = self.hero.special_meter
         self.hero.remove_from(self.space)
         self.hero = Hero(self.space, self.hero.hero_def, self.respawn_point)
@@ -150,6 +151,8 @@ class World:
 
         # 4. Clean up, then the boss fight
         for enemy in [e for e in self.enemies if e.is_dead]:
+            if enemy is not self.boss:
+                audio.play("enemy_defeat")
             enemy.remove_from(self.space)
             self.enemies.remove(enemy)
         self.effects = [e for e in self.effects if e.alive]
@@ -163,6 +166,7 @@ class World:
         if not enemy.targetable:
             return
         enemy.take_hit(damage, knockback)
+        audio.play("enemy_hit")
         if charges_special:
             self.hero.gain_special(damage)
 
@@ -231,6 +235,7 @@ class World:
         for i, flag in enumerate(self.level.checkpoints):
             if i not in self.reached_checkpoints and flag.colliderect(hero_rect):
                 self.reached_checkpoints.add(i)
+                audio.play("checkpoint")
                 self.respawn_point = (flag.centerx, flag.bottom - self.hero.hero_def.size[1] / 2 - 2)
 
     def _update_boss_fight(self, dt: float) -> None:
@@ -242,9 +247,13 @@ class World:
             physics.add_static_box(self.space, self.gate.x, self.gate.y, self.gate.width, self.gate.height)
             self.camera.lock(self.gate.left, self.level.width)
             self.camera.shake(8)
+            audio.play("gate_slam")
+            audio.play_music(getattr(self.boss, "MUSIC", "boss_jealousy"))
             self.boss.wake_up()
         if self.boss_fight and self.boss.is_dead:
             self.boss_defeated = True
+            audio.play("boss_defeat")
+            audio.stop_music(fade_ms=1500)
             # The imps it called calm down and leave with it.
             for enemy in list(self.enemies):
                 enemy.remove_from(self.space)

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pygame
 import pymunk
 
-from polycule_panic import art, physics, settings
+from polycule_panic import art, audio, physics, settings
 from polycule_panic.heroes import HeroDef
 
 if TYPE_CHECKING:
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 GROUND_ACCEL = 6000.0   # how fast we reach full speed on the ground
 AIR_ACCEL = 3500.0      # a bit less control in the air
 SPECIAL_PER_DAMAGE = 0.06  # meter gained per point of damage dealt (1.0 = full)
+LAND_SOUND_SPEED = 300.0   # only falls faster than this make a landing sound
 
 
 class Hero:
@@ -68,7 +69,10 @@ class Hero:
 
     def gain_special(self, damage_dealt: int) -> None:
         """Called by the world whenever one of our attacks hurts an enemy."""
+        was_ready = self.special_ready
         self.special_meter = min(1.0, self.special_meter + damage_dealt * SPECIAL_PER_DAMAGE)
+        if self.special_ready and not was_ready:
+            audio.play("special_ready")
 
     # --- Every frame -------------------------------------------------------
     def update(self, dt: float, actions: ActionState, world: World) -> None:
@@ -84,7 +88,10 @@ class Hero:
             self.hero_def.use_superpower(self, world)
 
     def _update_timers(self, dt: float, actions: ActionState) -> None:
+        was_on_ground = self.on_ground
         self.on_ground = physics.is_on_ground(self.body)
+        if self.on_ground and not was_on_ground and self.body.velocity.y > LAND_SOUND_SPEED:
+            audio.play("land")
         if self.on_ground:
             self.coyote_timer = settings.COYOTE_TIME
         else:
@@ -120,6 +127,7 @@ class Hero:
             vy = -self.hero_def.jump_speed  # negative y is UP
             self.jump_buffer_timer = 0.0
             self.coyote_timer = 0.0
+            audio.play("jump")
         elif "jump" in actions.released and vy < 0:
             vy *= settings.JUMP_CUT
         self.body.velocity = (vx, vy)
@@ -132,6 +140,7 @@ class Hero:
         self.hp -= damage
         self.invulnerable_timer = settings.HURT_INVULNERABILITY
         self.hurt_timer = 0.25
+        audio.play("hurt")
         away = 1 if self.body.position.x >= from_x else -1
         self.body.velocity = (320 * away, -420)
         return True

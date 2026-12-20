@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pygame
 import pymunk
 
-from polycule_panic import art, physics, settings
+from polycule_panic import art, audio, physics, settings
 from polycule_panic.entities.attacks import Projectile
 
 if TYPE_CHECKING:
@@ -186,6 +186,7 @@ class Gossip(Enemy):
         self.shoot_timer -= dt
         if self.shoot_timer <= 0 and to_hero.length() < self.SHOOT_RANGE:
             self.shoot_timer = self.SHOOT_EVERY
+            audio.play("gossip_spit")
             world.add_enemy_projectile(
                 Projectile(
                     pos=self.position,

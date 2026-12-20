@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pygame
 
-from polycule_panic import art, settings
+from polycule_panic import art, audio, settings
 from polycule_panic.heroes import HEROES, HeroDef
 from polycule_panic.input import ActionState
 from polycule_panic.level import load_level
@@ -36,13 +36,17 @@ class Scene:
 class HeroSelectScene(Scene):
     def __init__(self, selected: int = 0):
         self.selected = selected
+        audio.play_music("title")
 
     def update(self, dt: float, actions: ActionState) -> Scene | None:
         if "left" in actions.pressed:
             self.selected = (self.selected - 1) % len(HEROES)
+            audio.play("menu_move")
         if "right" in actions.pressed:
             self.selected = (self.selected + 1) % len(HEROES)
+            audio.play("menu_move")
         if actions.pressed & {"jump", "attack"}:
+            audio.play("menu_select")
             return PlayScene(HEROES[self.selected])
         return None
 
@@ -80,6 +84,7 @@ class PlayScene(Scene):
     def __init__(self, hero_def: HeroDef, level_name: str = FIRST_LEVEL):
         self.level_name = level_name
         self.world = World(load_level(level_name), hero_def)
+        audio.play_music(level_name)  # music is named after the level
         self.banner_timer = 0.0  # shows the boss's name when the fight starts
         self.was_fighting = False
 
@@ -131,7 +136,7 @@ class PlayScene(Scene):
         if world.boss is not None and world.boss_fight:
             self._draw_boss_bar(surface, world.boss)
 
-        help_text = "Move: arrows/WASD  Jump: Z  Attack: X  Super: C  Swap hero: 1-4  Restart: R  Hitboxes: F1  Menu: Esc"
+        help_text = "Move: arrows/WASD  Jump: Z  Attack: X  Super: C  Swap: 1-4  Restart: R  Hitboxes: F1  Mute: M  Menu: Esc"
         surface.blit(art.text(help_text, 20, (170, 170, 180)), (16, settings.SCREEN_HEIGHT - 24))
 
         if self.banner_timer > 0 and world.boss is not None:
@@ -159,10 +164,12 @@ class VictoryScene(Scene):
         self.time = world.time
         self.falls = world.falls
         self.wait = 0.8  # ignore button mashing from the fight for a moment
+        audio.play_music("victory")
 
     def update(self, dt: float, actions: ActionState) -> Scene | None:
         self.wait -= dt
         if self.wait <= 0 and actions.pressed & {"jump", "attack"}:
+            audio.play("menu_select")
             return HeroSelectScene(HEROES.index(self.hero_def))
         return None
 

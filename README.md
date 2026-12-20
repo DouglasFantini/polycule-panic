@@ -44,6 +44,7 @@ python -m polycule_panic
 | X / K               | Attack (hold and release for Wren's charged shot) |
 | C / L               | Superpower (when the meter is full) |
 | 1 2 3 4             | Swap hero on the spot           |
+| M                   | Mute / unmute                   |
 | F1                  | Show collision boxes            |
 | R                   | Restart the level               |
 | Esc                 | Back to hero select             |
@@ -65,6 +66,7 @@ polycule_panic/
   camera.py        smooth follow + screen shake
   heroes.py        the four heroes as data (stats, colour, weapon)
   art.py           loads a sprite PNG, or draws a placeholder box
+  audio.py         plays sounds and music by name, or a placeholder beep
   entities/
     hero.py        the player character (one class for all four)
     weapons.py     sword, sledgehammer, bow, magic pen
@@ -74,6 +76,8 @@ polycule_panic/
     boss.py        Jealousy, the boss: a state machine
 levels/            level files: draw levels with letters in a text editor
 assets/sprites/    drop PNGs here to replace the boxes (see its README)
+assets/sounds/     drop .ogg files here to replace the beeps (see its README)
+assets/music/      drop .ogg music tracks here (see its README)
 tests/             gameplay tests that play the game with scripted keys
 ```
 
@@ -116,6 +120,12 @@ superpower can't refill its own meter.
 to do this frame and which state comes next. Press F1 in the arena to see
 the current state above its head. Every attack has a windup you can see,
 which is what makes a boss feel fair.
+
+**Sounds are named hooks.** Game code says `audio.play("jump")` and never
+cares whether a file exists. With `assets/sounds/jump.ogg` you hear that;
+without it you hear a beep made in code; with no sound card you hear
+nothing and nothing breaks. Every name is listed in `audio.SOUNDS` and a
+test checks that no hook in the code has a typo.
 
 **Actions, not keys.** Game code asks "does this player want to jump?",
 never "is Z down?". Remapping keys, adding a gamepad, or adding players

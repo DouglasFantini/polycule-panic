@@ -1,0 +1,52 @@
+# Sound effects go here
+
+Every sound in the game is played by name (see `polycule_panic/audio.py`).
+Save a file here with the matching name and it replaces the placeholder
+beep on the next run. No code change needed.
+
+| File | When it plays |
+|------|---------------|
+| `jump.ogg` | a hero jumps |
+| `land.ogg` | a hero lands after a fall |
+| `hurt.ogg` | a hero takes a hit |
+| `hero_down.ogg` | a hero falls in a pit or runs out of health |
+| `special_ready.ogg` | the superpower meter just filled up |
+| `sword_swing.ogg` | Rook's sword swing |
+| `hammer_swing.ogg` | Bram's sledgehammer coming down |
+| `bow_charged.ogg` | Wren's bow is fully drawn |
+| `bow_shot.ogg` | Wren looses a quick arrow |
+| `bow_shot_charged.ogg` | Wren looses a charged, piercing arrow |
+| `pen_glyph.ogg` | Juniper writes a glyph |
+| `charming_gaze.ogg` | Wren's superpower |
+| `white_flood.ogg` | Bram's superpower |
+| `cuteness_overflow.ogg` | Juniper's superpower |
+| `optimized_blast.ogg` | Rook's superpower: the crosshair appears |
+| `blast_explode.ogg` | Rook's blast goes off |
+| `enemy_hit.ogg` | an enemy is hurt |
+| `enemy_defeat.ogg` | an enemy is beaten |
+| `gossip_spit.ogg` | a gossip spits a rumour |
+| `gate_slam.ogg` | the arena gate closes behind the hero |
+| `boss_roar.ogg` | the boss wakes up |
+| `boss_charge.ogg` | the boss starts charging |
+| `boss_crash.ogg` | the charging boss hits a wall |
+| `boss_leap.ogg` | the boss jumps |
+| `boss_land.ogg` | the boss lands, sending shockwaves |
+| `boss_spit.ogg` | the boss spits a fan of eyes |
+| `boss_enrage.ogg` | the boss is at half health and gets angry |
+| `boss_defeat.ogg` | the boss is beaten |
+| `checkpoint.ogg` | a checkpoint flag is reached |
+| `menu_move.ogg` | moving between choices in a menu |
+| `menu_select.ogg` | confirming a choice in a menu |
+
+Rules:
+- Use **.ogg** (Ogg Vorbis). It works on the desktop and in the browser
+  build. `.wav` works on the desktop, but may not play in the browser.
+- Keep effects short (under a second) and trimmed: no silence at the start,
+  or the sound will feel late.
+- Mono is fine for effects. Normalise them to roughly the same loudness;
+  the overall level is `SFX_VOLUME` in `polycule_panic/settings.py`.
+- To make the game silent where there is no file (no beeps), set
+  `PLACEHOLDER_SOUNDS = False` in `settings.py`.
+
+Free tools: Audacity (record, edit, export to .ogg), jsfxr / sfxr
+(retro effects in the browser).

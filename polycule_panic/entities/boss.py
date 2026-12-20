@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import art, physics, settings
+from polycule_panic import art, audio, physics, settings
 from polycule_panic.entities.attacks import Projectile
 from polycule_panic.entities.enemy import Enemy, Imp, draw_heart
 
@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 class Jealousy(Enemy):
     NAME = "Jealousy"
     SUBTITLE = "the green-eyed heart"
+    MUSIC = "boss_jealousy"   # assets/music/boss_jealousy.ogg, see audio.py
     SPRITE = "jealousy"
     SIZE = (88, 112)
     COLOR = (90, 170, 80)
@@ -94,6 +95,7 @@ class Jealousy(Enemy):
         """Called by the world when the hero walks into the arena."""
         if self.state == "dormant":
             self._enter("intro", self.INTRO_TIME)
+            audio.play("boss_roar")
 
     def _enter(self, state: str, timer: float = 0.0) -> None:
         self.state = state
@@ -132,11 +134,13 @@ class Jealousy(Enemy):
             self.body.velocity = (0, vy)
             if self.timer <= 0:
                 self._enter("charging", 3.0)
+                audio.play("boss_charge")
 
         elif self.state == "charging":
             self.body.velocity = (self.direction * self.CHARGE_SPEED * speed_up, vy)
             if physics.touching_wall(self.body) == self.direction:
                 world.camera.shake(9)
+                audio.play("boss_crash")
                 self.body.velocity = (-self.direction * 200, -300)
                 self._enter("dizzy", self.DIZZY_TIME)
             elif self.timer <= 0:
@@ -179,6 +183,7 @@ class Jealousy(Enemy):
     def _enrage(self, world: World) -> None:
         self.enraged = True
         self._enter("enrage", 1.2)
+        audio.play("boss_enrage")
         left, right = world.arena_bounds()
         for x in (left + 80, right - 80):
             world.spawn_enemy(Imp(world.space, (x, self.position.y)))
@@ -197,9 +202,11 @@ class Jealousy(Enemy):
         self.body.velocity = (vx, -v)
         self.air_time = 0.0
         self._enter("airborne")
+        audio.play("boss_leap")
 
     def _land(self, world: World) -> None:
         world.camera.shake(10)
+        audio.play("boss_land")
         self.body.velocity = (0, 0)
         r = self.rect
         for direction in (-1, 1):
@@ -216,6 +223,7 @@ class Jealousy(Enemy):
         self._enter("idle", 0.8 / (1.3 if self.enraged else 1.0))
 
     def _spit(self, world: World) -> None:
+        audio.play("boss_spit")
         count = 5 if self.enraged else 3
         aim = world.hero.position - self.position
         if aim.length_squared() == 0:
