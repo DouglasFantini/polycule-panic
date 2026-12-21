@@ -16,13 +16,12 @@ from typing import TYPE_CHECKING
 import pygame
 
 from polycule_panic import art, audio, settings
-from polycule_panic.input import ActionState, InputManager
+from polycule_panic.input import CONFIRM, ActionState, InputManager, confirmed
 
 if TYPE_CHECKING:
     from polycule_panic.scenes import Player, PlayScene, Scene
 
 IS_WEB = sys.platform == "emscripten"
-CONFIRM = {"jump", "attack"}
 DIM = (180, 180, 190)
 HIGHLIGHT = (255, 225, 140)
 
@@ -42,7 +41,7 @@ class Menu:
         if "down" in actions.pressed:
             self.selected = (self.selected + 1) % len(self.options)
             audio.play("menu_move")
-        if actions.pressed & CONFIRM:
+        if confirmed(actions):
             audio.play("menu_select")
             return self.options[self.selected]
         return None
@@ -135,8 +134,9 @@ class ControlsScene:
 class PauseScene:
     """Freezes the level and draws a menu on top of it."""
 
-    def __init__(self, play: PlayScene):
+    def __init__(self, play: PlayScene, reason: str = ""):
         self.play = play
+        self.reason = reason
         audio.play("pause")
         self.menu = Menu(["Resume", "Restart level", "Change heroes", "Title screen"])
 
@@ -167,6 +167,8 @@ class PauseScene:
         surface.blit(shade, (0, 0))
         w = settings.SCREEN_WIDTH
         center(surface, art.text("Paused", 72, settings.TEXT_COLOR), w // 2, 140)
+        if self.reason:
+            center(surface, art.text(self.reason, 26, HIGHLIGHT), w // 2, 195)
         self.menu.draw(surface, w // 2, 240)
 
 

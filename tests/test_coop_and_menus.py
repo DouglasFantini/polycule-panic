@@ -11,7 +11,7 @@ from polycule_panic import settings
 from polycule_panic.campaign import LEVELS
 from polycule_panic.game import Game
 from polycule_panic.heroes import HEROES
-from polycule_panic.input import ActionState, GamepadDevice, InputManager
+from polycule_panic.input import PAD_A, PAD_B, ActionState, GamepadDevice, InputManager, looks_like_gamepad
 from polycule_panic.level import parse_level
 from polycule_panic.menus import GameOverScene, PauseScene, TitleScene
 from polycule_panic.scenes import HeroSelectScene, Player, PlayScene, VictoryScene
@@ -241,17 +241,27 @@ def test_after_the_last_level_victory_goes_back_to_hero_select():
 
 
 class FakeJoystick:
-    def __init__(self, instance_id=0):
+    def __init__(self, instance_id=0, name="Xbox 360 Controller", buttons=11, hats=1, guid="xbox"):
         self.buttons = set()
         self.axes = [0.0, 0.0]
         self.hat = (0, 0)
         self.instance_id = instance_id
+        self.name, self.num_buttons, self.num_hats, self.guid = name, buttons, hats, guid
+
+    def get_name(self):
+        return self.name
+
+    def get_guid(self):
+        return self.guid
+
+    def get_id(self):
+        return 99  # not a real device index, so SDL's gamepad list says no
 
     def get_instance_id(self):
         return self.instance_id
 
     def get_numbuttons(self):
-        return 16
+        return self.num_buttons
 
     def get_button(self, i):
         return i in self.buttons
@@ -263,7 +273,7 @@ class FakeJoystick:
         return self.axes[i]
 
     def get_numhats(self):
-        return 1
+        return self.num_hats
 
     def get_hat(self, i):
         return self.hat
@@ -318,3 +328,70 @@ def test_coop_runs_on_every_level():
         for _ in range(60):
             play.world.update(DT, [ActionState()] * 4)
         assert all(h.on_ground for h in play.world.heroes), info.file
+
+
+def _with_pad(stick=None):
+    inputs = InputManager()
+    stick = stick or FakeJoystick()
+    pad = inputs.add_gamepad(stick)
+    return inputs, stick, pad
+
+
+def _press(inputs, stick, scene, buttons):
+    stick.buttons = set(buttons)
+    inputs.update(Keys())
+    result = scene.update(DT, inputs)
+    stick.buttons = set()
+    inputs.update(Keys())
+    return result
+
+
+def test_gamepad_b_goes_back_instead_of_picking():
+    inputs, stick, pad = _with_pad()
+    title = TitleScene()
+    assert _press(inputs, stick, title, {PAD_B}) is None   # B doesn't pick "Play"
+    lobby = HeroSelectScene(inputs)
+    _press(inputs, stick, lobby, {PAD_A})                   # join
+    assert len(lobby.slots) == 1
+    _press(inputs, stick, lobby, {PAD_B})                   # B leaves again
+    assert lobby.slots == []
+
+
+def test_gamepad_b_unlocks_a_locked_hero():
+    inputs, stick, pad = _with_pad()
+    lobby = HeroSelectScene(inputs)
+    _press(inputs, stick, lobby, {PAD_A})
+    _press(inputs, stick, lobby, {PAD_A})
+    assert lobby.slots[0].locked
+    _press(inputs, stick, lobby, {PAD_B})
+    assert not lobby.slots[0].locked and len(lobby.slots) == 1
+
+
+def test_3d_mice_and_odd_joysticks_are_not_gamepads():
+    assert looks_like_gamepad(FakeJoystick())
+    assert not looks_like_gamepad(FakeJoystick(name="SpaceMouse Pro Wireless", buttons=32, hats=0))
+    assert not looks_like_gamepad(FakeJoystick(name="3Dconnexion KMJ Emulator", buttons=4, hats=1))
+
+
+def test_replugged_gamepad_keeps_its_player():
+    inputs, stick, pad = _with_pad()
+    inputs.handle_event(pygame.event.Event(pygame.JOYDEVICEREMOVED, instance_id=pad.instance_id))
+    assert not pad.connected
+    new_stick = FakeJoystick(instance_id=7)
+    assert inputs.add_gamepad(new_stick) is pad
+    assert pad.connected and pad.instance_id == 7
+
+
+def test_unplugging_mid_level_pauses_once_and_escape_pauses_a_pad_game():
+    inputs, stick, pad = _with_pad()
+    play = PlayScene([Player(pad, HEROES[0])])
+    inputs.update(Keys())
+    assert play.update(DT, inputs) is None
+    inputs.handle_event(pygame.event.Event(pygame.JOYDEVICEREMOVED, instance_id=pad.instance_id))
+    inputs.update(Keys())
+    paused = play.update(DT, inputs)
+    assert isinstance(paused, PauseScene) and paused.reason
+    inputs.update(Keys())
+    assert play.update(DT, inputs) is None      # resuming doesn't pause again
+    inputs.update(Keys([pygame.K_ESCAPE]))
+    assert isinstance(play.update(DT, inputs), PauseScene)
