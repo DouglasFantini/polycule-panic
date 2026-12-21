@@ -59,7 +59,8 @@ def test_level_two_has_scheduling_and_alarm_clocks():
 
 def test_levels_come_in_order():
     assert next_level("garden_of_thorns").file == "clockwork_calendar"
-    assert next_level("clockwork_calendar") is None
+    assert next_level("clockwork_calendar").file == "crossed_wires"
+    assert next_level(LEVELS[-1].file) is None
 
 
 def test_winning_level_one_leads_to_level_two():

@@ -43,6 +43,14 @@ What works today:
   twelve hour-orbs with two free hours to slip through, and "reschedules"
   itself to the far side of the arena. At half health it is OVERBOOKED:
   two alarm clocks, faster, smaller free slots, double rings
+- **The Crossed Wires**, level 3: phone lines at dusk, a switchboard of
+  live static crossed on three poles, and a last stretch full of gossips
+- **Miscommunication**, the third boss ("said one thing, meant another"):
+  its static wave MIXES YOU UP (left and right swap for a few seconds), its
+  speech bubbles ("Fine.", "K.") sting if they touch you but fly back as a
+  heart that hurts it if you hit them (answer them!), and its wall of text
+  comes low (jump it) or high (stay on the floor). At half health it starts
+  SHOUTING: two gossips, faster, more bubbles, two walls in a row
 - A win screen with your time and falls, then on to the next level
 
 ## Run it
@@ -102,6 +110,7 @@ polycule_panic/
     enemy.py       Enemy base class, the imp, the gossip, the alarm clock
     boss.py        Boss base class, and Jealousy: a state machine
     scheduling.py  Scheduling, the level 2 boss
+    communication.py Miscommunication, the level 3 boss, and its speech bubbles
 levels/            level files: draw levels with letters in a text editor
 assets/sprites/    drop PNGs here to replace the boxes (see its README)
 assets/sounds/     drop .ogg files here to replace the beeps (see its README)

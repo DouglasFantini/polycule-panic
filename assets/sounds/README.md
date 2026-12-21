@@ -40,6 +40,11 @@ beep on the next run. No code change needed.
 | `sched_vanish.ogg` | Scheduling fades out to reschedule |
 | `sched_alarm.ogg` | Scheduling reappears with an alarm shockwave |
 | `alarm_rattle.ogg` | an alarm clock enemy rattles before it hops |
+| `comm_static.ogg` | Miscommunication sends static along the floor |
+| `comm_mixed_up.ogg` | static hits a hero: left and right swap |
+| `comm_bubble.ogg` | Miscommunication says something (a speech bubble appears) |
+| `comm_answer.ogg` | a hero answers (hits) a speech bubble |
+| `comm_wall.ogg` | Miscommunication sends a wall of text |
 | `checkpoint.ogg` | a checkpoint flag is reached |
 | `menu_move.ogg` | moving between choices in a menu |
 | `menu_select.ogg` | confirming a choice in a menu |
