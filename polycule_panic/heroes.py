@@ -34,6 +34,7 @@ class HeroDef:
     run_speed: float = 300.0     # pixels per second
     jump_speed: float = 820.0    # initial upward speed of a jump
     size: tuple[int, int] = (28, 44)
+    special_gain: float = 1.0    # superpower meter fill speed (upgrades.py raises it)
 
 
 HEROES: list[HeroDef] = [

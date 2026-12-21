@@ -11,6 +11,9 @@ world: a small object with update(dt, world) and draw(surface, camera).
 
 Superpower attacks set charges_special=False, so a superpower can't
 refill its own meter.
+
+Every superpower also takes power=0. The tier 2 superpower upgrade
+(upgrades.py) calls it with power=1 for a stronger version.
 """
 
 from __future__ import annotations
@@ -55,22 +58,22 @@ GAZE_HEIGHT = 260
 CHARM_SECONDS = 5.0
 
 
-def charming_gaze(hero: Hero, world: World) -> None:
+def charming_gaze(hero: Hero, world: World, power: int = 0) -> None:
     """Every enemy in front of Wren freezes, smitten, for a few seconds.
 
     Charmed enemies can't move or hurt anyone. Hitting one breaks the spell.
     """
     audio.play("charming_gaze")
-    area = _gaze_area(hero)
+    area = _gaze_area(hero, GAZE_RANGE * (1 + 0.35 * power))
     for enemy in world.enemies:
         if area.colliderect(enemy.rect):
-            enemy.charm(CHARM_SECONDS)
+            enemy.charm(CHARM_SECONDS + 3.0 * power)
     world.add_effect(GazeFlash(area))
 
 
-def _gaze_area(hero: Hero) -> pygame.Rect:
+def _gaze_area(hero: Hero, reach: float = GAZE_RANGE) -> pygame.Rect:
     r = hero.rect
-    area = pygame.Rect(0, 0, GAZE_RANGE, GAZE_HEIGHT)
+    area = pygame.Rect(0, 0, round(reach), GAZE_HEIGHT)
     area.centery = r.centery
     if hero.facing > 0:
         area.left = r.centerx
@@ -97,7 +100,7 @@ class GazeFlash(Effect):
 
 # --- Bram: White flood ----------------------------------------------------
 
-def white_flood(hero: Hero, world: World) -> None:
+def white_flood(hero: Hero, world: World, power: int = 0) -> None:
     """Two walls of white water roll out along the ground, both ways."""
     audio.play("white_flood")
     r = hero.rect
@@ -106,8 +109,8 @@ def white_flood(hero: Hero, world: World) -> None:
             Projectile(
                 pos=pygame.Vector2(r.centerx, r.bottom - 50),
                 vel=pygame.Vector2(650 * direction, 0),
-                damage=4,
-                size=(70, 96),
+                damage=4 + 2 * power,
+                size=(70 + 20 * power, 96 + 32 * power),
                 color=(240, 248, 255),
                 lifetime=1.3,
                 pierce=True,
@@ -121,11 +124,11 @@ def white_flood(hero: Hero, world: World) -> None:
 
 # --- Juniper: Cuteness overflow -------------------------------------------
 
-def cuteness_overflow(hero: Hero, world: World) -> None:
+def cuteness_overflow(hero: Hero, world: World, power: int = 0) -> None:
     """A ring of homing hearts bursts out of the pen, and Juniper heals 1."""
     audio.play("cuteness_overflow")
     centre = pygame.Vector2(hero.rect.center)
-    count = 10
+    count = 10 + 6 * power
     for i in range(count):
         direction = pygame.Vector2(1, 0).rotate(360 * i / count)
         world.add_projectile(
@@ -141,7 +144,7 @@ def cuteness_overflow(hero: Hero, world: World) -> None:
                 charges_special=False,
             )
         )
-    hero.hp = min(hero.hero_def.max_hp, hero.hp + 1)
+    hero.hp = min(hero.hero_def.max_hp, hero.hp + 1 + power)
 
 
 # --- Rook: Optimized blast ------------------------------------------------
@@ -152,7 +155,7 @@ BLAST_SEARCH = 700     # only enemies this close to Rook are considered
 BLAST_DAMAGE = 7
 
 
-def optimized_blast(hero: Hero, world: World) -> None:
+def optimized_blast(hero: Hero, world: World, power: int = 0) -> None:
     """Rook does the maths: a big blast lands where it hits the most.
 
     It picks the spot covering the most enemies (ties go to the toughest
@@ -162,7 +165,7 @@ def optimized_blast(hero: Hero, world: World) -> None:
     target = best_blast_target(hero, world.enemies)
     if target is None:
         target = pygame.Vector2(hero.rect.centerx + 200 * hero.facing, hero.rect.centery)
-    world.add_effect(DelayedBlast(target))
+    world.add_effect(DelayedBlast(target, BLAST_SIZE + 60 * power, BLAST_DAMAGE + 3 * power))
 
 
 def best_blast_target(hero: Hero, enemies: list[Enemy]) -> pygame.Vector2 | None:
@@ -182,20 +185,22 @@ def best_blast_target(hero: Hero, enemies: list[Enemy]) -> pygame.Vector2 | None
 
 
 class DelayedBlast(Effect):
-    def __init__(self, target: pygame.Vector2):
+    def __init__(self, target: pygame.Vector2, size: int = BLAST_SIZE, damage: int = BLAST_DAMAGE):
         super().__init__(BLAST_DELAY + 0.25)
         self.target = target
+        self.size = size
+        self.damage = damage
         self.exploded = False
 
     def update(self, dt: float, world: World) -> None:
         super().update(dt, world)
         if not self.exploded and self.lifetime <= 0.25:
             self.exploded = True
-            rect = pygame.Rect(0, 0, BLAST_SIZE, BLAST_SIZE)
+            rect = pygame.Rect(0, 0, self.size, self.size)
             rect.center = (round(self.target.x), round(self.target.y))
             world.add_hitbox(
                 Hitbox(
-                    rect=rect, damage=BLAST_DAMAGE, knockback=(0, -500),
+                    rect=rect, damage=self.damage, knockback=(0, -500),
                     lifetime=0.1, color=(255, 200, 90), charges_special=False,
                 )
             )
@@ -206,10 +211,10 @@ class DelayedBlast(Effect):
         x, y = camera.apply_point(self.target)
         if not self.exploded:
             # Crosshair that shrinks onto the target.
-            radius = int(BLAST_SIZE / 2 * (0.4 + self.lifetime))
+            radius = int(self.size / 2 * (0.4 + self.lifetime))
             pygame.draw.circle(surface, (255, 220, 120), (x, y), radius, 3)
             pygame.draw.line(surface, (255, 220, 120), (x - radius, y), (x + radius, y), 2)
             pygame.draw.line(surface, (255, 220, 120), (x, y - radius), (x, y + radius), 2)
         else:
-            radius = int(BLAST_SIZE / 2 * (1.2 - self.lifetime * 2))
+            radius = int(self.size / 2 * (1.2 - self.lifetime * 2))
             pygame.draw.circle(surface, (255, 235, 170), (x, y), max(radius, 1))
