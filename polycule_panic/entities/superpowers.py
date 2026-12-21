@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
+from polycule_panic import audio
 from polycule_panic.entities.attacks import Hitbox, Projectile
 from polycule_panic.entities.enemy import draw_heart
 
@@ -59,6 +60,7 @@ def charming_gaze(hero: Hero, world: World) -> None:
 
     Charmed enemies can't move or hurt anyone. Hitting one breaks the spell.
     """
+    audio.play("charming_gaze")
     area = _gaze_area(hero)
     for enemy in world.enemies:
         if area.colliderect(enemy.rect):
@@ -97,6 +99,7 @@ class GazeFlash(Effect):
 
 def white_flood(hero: Hero, world: World) -> None:
     """Two walls of white water roll out along the ground, both ways."""
+    audio.play("white_flood")
     r = hero.rect
     for direction in (-1, 1):
         world.add_projectile(
@@ -120,6 +123,7 @@ def white_flood(hero: Hero, world: World) -> None:
 
 def cuteness_overflow(hero: Hero, world: World) -> None:
     """A ring of homing hearts bursts out of the pen, and Juniper heals 1."""
+    audio.play("cuteness_overflow")
     centre = pygame.Vector2(hero.rect.center)
     count = 10
     for i in range(count):
@@ -154,6 +158,7 @@ def optimized_blast(hero: Hero, world: World) -> None:
     It picks the spot covering the most enemies (ties go to the toughest
     one), shows a crosshair there, and explodes a moment later.
     """
+    audio.play("optimized_blast")
     target = best_blast_target(hero, world.enemies)
     if target is None:
         target = pygame.Vector2(hero.rect.centerx + 200 * hero.facing, hero.rect.centery)
@@ -195,6 +200,7 @@ class DelayedBlast(Effect):
                 )
             )
             world.camera.shake(12)
+            audio.play("blast_explode")
 
     def draw(self, surface: pygame.Surface, camera: Camera) -> None:
         x, y = camera.apply_point(self.target)

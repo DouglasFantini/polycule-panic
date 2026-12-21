@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 import pygame
 
-from polycule_panic import art, settings
+from polycule_panic import art, audio, settings
 from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level
 from polycule_panic.heroes import HEROES, HeroDef
 from polycule_panic.input import ActionState, InputDevice, InputManager, KeyboardDevice, confirmed
@@ -73,6 +73,7 @@ class HeroSelectScene(Scene):
     def __init__(self, inputs: InputManager, party: list[Player] | None = None):
         self.inputs = inputs
         self.slots: list[_Slot] = []
+        audio.play_music("title")
         for player in party or []:
             device = player.device
             if device is None or device is inputs.solo_keyboard:
@@ -100,18 +101,24 @@ class HeroSelectScene(Scene):
             if slot is None:
                 if confirmed(actions) and len(self.slots) < settings.MAX_PLAYERS:
                     self.slots.append(_Slot(device, self._free_hero()))
+                    audio.play("player_join")
                 continue
             if not slot.locked:
                 if "left" in actions.pressed:
                     slot.cursor = (slot.cursor - 1) % len(HEROES)
+                    audio.play("menu_move")
                 if "right" in actions.pressed:
                     slot.cursor = (slot.cursor + 1) % len(HEROES)
+                    audio.play("menu_move")
                 if "back" in actions.pressed:
                     self.slots.remove(slot)
+                    audio.play("menu_back")
                 elif confirmed(actions) and not self._taken(slot.cursor, slot):
                     slot.locked = True
+                    audio.play("menu_select")
             elif "back" in actions.pressed:
                 slot.locked = False
+                audio.play("menu_back")
             elif confirmed(actions) or ("pause" in actions.pressed and "back" not in actions.pressed):
                 start = True
 
@@ -194,6 +201,7 @@ class PlayScene(Scene):
         self.level_name = level_name
         self.info = level_info(level_name)
         self.world = World(load_level(level_name), [p.hero_def for p in party], self.info.theme)
+        audio.play_music(level_name)  # music is named after the level
         self.banner_timer = 0.0  # shows the boss's name when the fight starts
         self.was_fighting = False
         # Alone on the keyboard? Then both keyboard layouts work for you.
@@ -266,7 +274,7 @@ class PlayScene(Scene):
         if world.boss is not None and world.boss_fight:
             self._draw_boss_bar(surface, world.boss)
 
-        help_text = "Pause: Esc / Enter / Start   Hitboxes: F1   Next level: F2"
+        help_text = "Pause: Esc / Enter / Start   Hitboxes: F1   Next level: F2   Mute: M"
         if len(self.party) == 1:
             help_text += "   Swap hero: 1-4   Restart: R"
         surface.blit(art.text(help_text, 20, (170, 170, 180)), (16, settings.SCREEN_HEIGHT - 24))
@@ -320,10 +328,12 @@ class VictoryScene(Scene):
         self.time = world.time
         self.falls = world.falls
         self.wait = 0.8  # ignore button mashing from the fight for a moment
+        audio.play_music("victory")
 
     def update(self, dt: float, inputs: InputManager) -> Scene | None:
         self.wait -= dt
         if self.wait <= 0 and confirmed(inputs.any):
+            audio.play("menu_select")
             if self.next is not None:
                 return PlayScene(self.party, self.next.file)
             return HeroSelectScene(inputs, self.party)

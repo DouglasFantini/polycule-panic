@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import art, settings
+from polycule_panic import art, audio, settings
 from polycule_panic.entities.attacks import Projectile
 from polycule_panic.entities.boss import Boss
 from polycule_panic.entities.enemy import Alarm, draw_heart
@@ -43,6 +43,7 @@ LANE_WIDTH = 2 * settings.TILE_SIZE   # double_book splits the arena into lanes
 class Scheduling(Boss):
     NAME = "Scheduling"
     SUBTITLE = "four calendars, one Tuesday"
+    MUSIC = "boss_scheduling"
     SPRITE = "scheduling"
     SIZE = (96, 104)
     COLOR = (120, 140, 210)
@@ -115,11 +116,13 @@ class Scheduling(Boss):
         elif self.state == "double_book_windup":
             if self.timer <= 0:
                 self._plan_bookings(world)
+                audio.play("sched_double_book")
                 self._enter("booking", self.BOOKING_WARNING / self.speed_up)
 
         elif self.state == "booking":
             if self.timer <= 0:
                 self._drop_blocks(world)
+                audio.play("sched_blocks")
                 self.lanes = []
                 self._enter("idle", 1.2 / self.speed_up)
 
@@ -133,6 +136,7 @@ class Scheduling(Boss):
                 # Each ring is turned by half an hour, so the second
                 # ring's gap is somewhere new.
                 self._fire_ring(world, turn=15 * self.rings_left)
+                audio.play("sched_ring")
                 self.rings_left -= 1
                 if self.rings_left > 0:
                     self._enter("ringing", 0.45)
@@ -142,6 +146,7 @@ class Scheduling(Boss):
         elif self.state == "reschedule_windup":
             if self.timer <= 0:
                 self._enter("vanish", self.VANISH_TIME)
+                audio.play("sched_vanish")
 
         elif self.state == "vanish":
             if self.timer <= 0:
@@ -151,6 +156,7 @@ class Scheduling(Boss):
         elif self.state == "appear":
             if self.timer <= 0:
                 self._alarm_shockwave(world)
+                audio.play("sched_alarm")
                 self._enter("idle", 0.8 / self.speed_up)
 
     def _start_attack(self) -> None:
@@ -166,6 +172,7 @@ class Scheduling(Boss):
     def _overbook(self, world: World) -> None:
         self.enraged = True
         self._enter("overbooked", 1.2)
+        audio.play("boss_enrage")
         left, right = world.arena_bounds()
         for x in (left + 80, right - 80):
             world.spawn_enemy(Alarm(world.space, (x, self.position.y)))

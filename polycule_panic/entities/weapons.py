@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
+from polycule_panic import audio
 from polycule_panic.entities.attacks import Hitbox, Projectile
 
 if TYPE_CHECKING:
@@ -61,6 +62,7 @@ class MeleeWeapon(Weapon):
         color: tuple[int, int, int],
         move_multiplier_while_swinging: float = 1.0,
         shake: float = 0.0,
+        sound: str = "sword_swing",
     ):
         self.name = name
         self.damage = damage
@@ -73,6 +75,7 @@ class MeleeWeapon(Weapon):
         self.color = color
         self.slowdown = move_multiplier_while_swinging
         self.shake = shake
+        self.sound = sound  # played when the hit lands (see audio.py)
         self.phase = "ready"
         self.timer = 0.0
         self.hitbox: Hitbox | None = None
@@ -105,6 +108,7 @@ class MeleeWeapon(Weapon):
                 color=self.color,
             )
             world.add_hitbox(self.hitbox)
+            audio.play(self.sound)
             if self.shake:
                 world.camera.shake(self.shake)
         elif self.phase == "active":
@@ -158,12 +162,16 @@ class Bow(Weapon):
         if "attack" in actions.pressed and self.cooldown == 0:
             self.charging, self.charge = True, 0.0
         if self.charging:
+            was_charged = self.fully_charged
             self.charge += dt
+            if self.fully_charged and not was_charged:
+                audio.play("bow_charged")
             if "attack" not in actions.held:
                 self._release(hero, world)
 
     def _release(self, hero: Hero, world: World) -> None:
         strong = self.fully_charged
+        audio.play("bow_shot_charged" if strong else "bow_shot")
         r = hero.rect
         world.add_projectile(
             Projectile(
@@ -200,6 +208,7 @@ class MagicPen(Weapon):
     def update(self, dt: float, hero: Hero, actions: ActionState, world: World) -> None:
         self.cooldown = max(0.0, self.cooldown - dt)
         if "attack" in actions.pressed and self.cooldown == 0:
+            audio.play("pen_glyph")
             r = hero.rect
             world.add_projectile(
                 Projectile(
@@ -229,5 +238,5 @@ def sledgehammer() -> Weapon:
     return MeleeWeapon(
         name="Sledgehammer", damage=3, windup=0.22, active=0.12, recovery=0.30,
         reach=64, height=60, knockback=(650, -450), color=(255, 245, 230),
-        move_multiplier_while_swinging=0.35, shake=6.0,
+        move_multiplier_while_swinging=0.35, shake=6.0, sound="hammer_swing",
     )

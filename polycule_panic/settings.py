@@ -55,6 +55,11 @@ TEXT_COLOR = (240, 240, 240)
 ENEMY_COLOR = (120, 200, 90)
 ENEMY_EYE_COLOR = (20, 255, 120)
 
+# --- Audio (see audio.py) ---------------------------------------------------
+SFX_VOLUME = 0.5        # 0.0 silent .. 1.0 full
+MUSIC_VOLUME = 0.4
+PLACEHOLDER_SOUNDS = True  # beep for sounds that have no file yet
+
 # --- Lives and co-op --------------------------------------------------------
 MAX_PLAYERS = 4
 LIVES_PER_PLAYER = 4    # the team shares a pool of this many lives per player

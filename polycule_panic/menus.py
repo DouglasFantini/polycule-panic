@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import art, settings
+from polycule_panic import art, audio, settings
 from polycule_panic.input import CONFIRM, ActionState, InputManager, confirmed
 
 if TYPE_CHECKING:
@@ -37,9 +37,12 @@ class Menu:
         """Move the cursor. Returns the option picked this frame, if any."""
         if "up" in actions.pressed:
             self.selected = (self.selected - 1) % len(self.options)
+            audio.play("menu_move")
         if "down" in actions.pressed:
             self.selected = (self.selected + 1) % len(self.options)
+            audio.play("menu_move")
         if confirmed(actions):
+            audio.play("menu_select")
             return self.options[self.selected]
         return None
 
@@ -61,6 +64,7 @@ class TitleScene:
         self.menu = Menu(options)
         self.time = 0.0
         self.quit = False  # Game watches this
+        audio.play_music("title")
 
     def handle_key(self, key: int) -> Scene | None:
         return None
@@ -133,6 +137,7 @@ class PauseScene:
     def __init__(self, play: PlayScene, reason: str = ""):
         self.play = play
         self.reason = reason
+        audio.play("pause")
         self.menu = Menu(["Resume", "Restart level", "Change heroes", "Title screen"])
 
     def handle_key(self, key: int) -> Scene | None:
@@ -142,6 +147,7 @@ class PauseScene:
         from polycule_panic.scenes import HeroSelectScene, PlayScene
 
         if inputs.any.pressed & {"pause", "back"}:
+            audio.play("pause")
             return self.play
         choice = self.menu.update(inputs.any)
         if choice == "Resume":
@@ -171,6 +177,8 @@ class GameOverScene:
         self.party = party
         self.level_name = level_name
         self.falls = falls
+        audio.play("game_over")
+        audio.stop_music(fade_ms=1000)
         self.menu = Menu(["Try again", "Change heroes", "Title screen"])
         self.wait = 0.8  # ignore button mashing from the fight for a moment
 

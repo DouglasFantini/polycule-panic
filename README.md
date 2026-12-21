@@ -66,7 +66,7 @@ python -m polycule_panic
 
 Playing alone on the keyboard, both layouts work for you. Also: F1 shows
 collision boxes, and in solo play 1 2 3 4 swaps your hero on the spot and
-R restarts the level. F2 skips to the next level.
+R restarts the level. F2 skips to the next level. M mutes or unmutes all sound.
 
 **Co-op rules.** The team shares a pool of lives (4 per player). A hero
 who goes down with none left is out; when everyone is out, it's game over.
@@ -93,6 +93,7 @@ polycule_panic/
   camera.py        smooth follow + screen shake
   heroes.py        the four heroes as data (stats, colour, weapon)
   art.py           loads a sprite PNG, or draws a placeholder box
+  audio.py         plays sounds and music by name, or a placeholder beep
   entities/
     hero.py        the player character (one class for all four)
     weapons.py     sword, sledgehammer, bow, magic pen
@@ -103,6 +104,8 @@ polycule_panic/
     scheduling.py  Scheduling, the level 2 boss
 levels/            level files: draw levels with letters in a text editor
 assets/sprites/    drop PNGs here to replace the boxes (see its README)
+assets/sounds/     drop .ogg files here to replace the beeps (see its README)
+assets/music/      drop .ogg music tracks here (see its README)
 tests/             gameplay tests that play the game with scripted keys
 ```
 
@@ -145,6 +148,12 @@ superpower can't refill its own meter.
 to do this frame and which state comes next. Press F1 in the arena to see
 the current state above its head. Every attack has a windup you can see,
 which is what makes a boss feel fair.
+
+**Sounds are named hooks.** Game code says `audio.play("jump")` and never
+cares whether a file exists. With `assets/sounds/jump.ogg` you hear that;
+without it you hear a beep made in code; with no sound card you hear
+nothing and nothing breaks. Every name is listed in `audio.SOUNDS` and a
+test checks that no hook in the code has a typo.
 
 **Actions, not keys.** Game code asks "does this player want to jump?",
 never "is Z down?". `input.py` turns each *device* (half a keyboard or one

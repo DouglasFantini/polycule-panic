@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import pygame
 
-from polycule_panic import art, physics, settings
+from polycule_panic import art, audio, physics, settings
 from polycule_panic.camera import Camera
 from polycule_panic.campaign import Theme
 from polycule_panic.entities.attacks import Hitbox, Projectile
@@ -199,6 +199,7 @@ class World:
         Costs one shared life. With none left, this player is out.
         """
         self.falls += 1
+        audio.play("hero_down")
         old = self.heroes[player]
         if self.lives <= 0:
             self.out.add(player)
@@ -311,9 +312,12 @@ class World:
         if not enemy.targetable:
             return
         enemy.take_hit(damage, knockback)
+        audio.play("enemy_hit")
         if charges_special:
             (owner or self.hero).gain_special(damage)
         if enemy.is_dead:
+            if enemy is not self.boss:  # the boss has its own sound, below
+                audio.play("enemy_defeat")
             self.hitstop(settings.HITSTOP_KILL)
             self.camera.shake(5)
             self.add_effect(pop(enemy.rect.center, enemy.COLOR))
@@ -402,6 +406,7 @@ class World:
             for i, flag in enumerate(self.level.checkpoints):
                 if i not in self.reached_checkpoints and flag.colliderect(hero_rect):
                     self.reached_checkpoints.add(i)
+                    audio.play("checkpoint")
                     self.respawn_point = (flag.centerx, flag.bottom - hero.hero_def.size[1] / 2 - 2)
 
     def _update_boss_fight(self, dt: float) -> None:
@@ -418,9 +423,13 @@ class World:
             physics.add_static_box(self.space, self.gate.x, self.gate.y, self.gate.width, self.gate.height)
             self.camera.lock(self.gate.left, self.level.width)
             self.camera.shake(8)
+            audio.play("gate_slam")
+            audio.play_music(self.boss.MUSIC)
             self.boss.wake_up()
         if self.boss_fight and self.boss.is_dead:
             self.boss_defeated = True
+            audio.play("boss_defeat")
+            audio.stop_music(fade_ms=1500)
             self.hitstop(settings.HITSTOP_MAX)  # the big moment: hold it
             self.camera.shake(settings.MAX_SHAKE)
             # The imps it called calm down and leave with it.

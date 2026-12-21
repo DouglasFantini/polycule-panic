@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 import pygame
 import pymunk
 
-from polycule_panic import art, physics, settings
+from polycule_panic import art, audio, physics, settings
 from polycule_panic.entities import particles
 from polycule_panic.heroes import HeroDef
 
@@ -78,7 +78,10 @@ class Hero:
 
     def gain_special(self, damage_dealt: int) -> None:
         """Called by the world whenever one of our attacks hurts an enemy."""
+        was_ready = self.special_ready
         self.special_meter = min(1.0, self.special_meter + damage_dealt * SPECIAL_PER_DAMAGE)
+        if self.special_ready and not was_ready:
+            audio.play("special_ready")
 
     # --- Every frame -------------------------------------------------------
     def update(self, dt: float, actions: ActionState, world: World) -> None:
@@ -144,6 +147,7 @@ class Hero:
                 vy *= settings.JUMP_CUT
             self.jump_buffer_timer = 0.0
             self.coyote_timer = 0.0
+            audio.play("jump")
             self.squash = -0.3  # stretch upward
             world.add_effect(particles.dust(self.rect.midbottom, 0.5))
         elif "jump" in actions.released and vy < 0:
@@ -162,6 +166,7 @@ class Hero:
         impact = min(1.0, self.fall_speed / settings.MAX_FALL_SPEED)
         if impact < 0.2:
             return
+        audio.play("land")
         self.squash = 0.45 * impact
         world.add_effect(particles.dust(self.rect.midbottom, impact))
         if impact > 0.8:
@@ -200,6 +205,7 @@ class Hero:
         self.hp -= damage
         self.invulnerable_timer = settings.HURT_INVULNERABILITY
         self.hurt_timer = settings.HURT_STUN
+        audio.play("hurt")
         away = 1 if self.body.position.x >= from_x else -1
         kx, ky = settings.HERO_KNOCKBACK
         heavier = 1 + 0.25 * (damage - 1)  # big hits throw you further

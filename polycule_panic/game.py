@@ -11,7 +11,7 @@ import sys
 
 import pygame
 
-from polycule_panic import settings
+from polycule_panic import audio, settings
 from polycule_panic.input import InputManager
 from polycule_panic.menus import TitleScene
 from polycule_panic.scenes import Scene
@@ -22,6 +22,9 @@ IS_WEB = sys.platform == "emscripten"
 
 class Game:
     def __init__(self) -> None:
+        # A small audio buffer keeps sounds in time with the action.
+        # Must come before pygame.init(), which starts the mixer.
+        pygame.mixer.pre_init(44100, -16, 2, 512)
         pygame.init()
         pygame.display.set_caption(settings.TITLE)
         # SCALED lets the player resize/fullscreen without us changing
@@ -49,6 +52,8 @@ class Game:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.running = False
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_m:
+                audio.toggle_mute()  # works on every screen
             elif event.type == pygame.KEYDOWN:
                 self._switch(self.scene.handle_key(event.key))
             else:
