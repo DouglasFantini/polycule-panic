@@ -22,7 +22,7 @@ import pygame
 import pymunk
 
 from polycule_panic import art, audio, physics, settings
-from polycule_panic.entities import particles
+from polycule_panic.entities import particles, team_moves
 from polycule_panic.heroes import HeroDef
 
 if TYPE_CHECKING:
@@ -102,6 +102,7 @@ class Hero:
         if "special" in actions.pressed and self.special_ready:
             self.special_meter = 0.0
             self.hero_def.use_superpower(self, world)
+            team_moves.superpower_used(self, world)  # a teammate may join in
 
     def _update_timers(self, dt: float, actions: ActionState) -> None:
         self.on_ground = physics.is_on_ground(self.body)

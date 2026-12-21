@@ -74,6 +74,27 @@ The camera frames the whole team and nobody can walk off screen, so you
 move together. Anyone stuck off screen for a moment jumps back to a
 teammate, and when the boss gate closes everyone is pulled into the arena.
 
+**Team moves.** Fire your superpower near a teammate and pink lines link
+you to everyone whose meter is full: "TEAM UP!". If they fire theirs
+within 1.5 seconds, a team move goes off on top of both superpowers: a
+ring of hearts that hurts every enemy it touches, plus a bonus that
+depends on who teamed up. It's the same Super button as always (C, L, or
+Y / RB on a gamepad).
+
+| Who                | Team move            | Bonus                                        |
+|--------------------|----------------------|----------------------------------------------|
+| Wren + Bram        | Swept Off Their Feet | enemies the wave hits are left charmed       |
+| Wren + Juniper     | Heart Eyes           | everyone heals 1, homing hearts fly out      |
+| Wren + Rook        | Love at First Sight  | a blast lands on every enemy in sight        |
+| Bram + Juniper     | A Good Cry           | everyone heals 2 and is safe for a moment    |
+| Bram + Rook        | Spiral Together      | the wave comes round a second time           |
+| Juniper + Rook     | Love Letter          | a big homing letter for the toughest enemy   |
+| Any three          | Group Hug            | bigger wave, everyone heals 2, long shield   |
+| All four           | Polycule Panic!      | huge wave, everyone back to full health      |
+
+The numbers (window, range, damage) are at the top of
+`entities/team_moves.py`, and the table of moves at the bottom.
+
 Run the tests with `python -m pytest`.
 
 ## How the code is organised
@@ -98,6 +119,7 @@ polycule_panic/
     hero.py        the player character (one class for all four)
     weapons.py     sword, sledgehammer, bow, magic pen
     superpowers.py the four superpowers, and short-lived Effects
+    team_moves.py  co-op team moves when heroes fire superpowers together
     attacks.py     Hitbox and Projectile, what weapons create
     enemy.py       Enemy base class, the imp, the gossip, the alarm clock
     boss.py        Boss base class, and Jealousy: a state machine

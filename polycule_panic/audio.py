@@ -68,6 +68,8 @@ SOUNDS: dict[str, str] = {
     "cuteness_overflow": "Juniper's superpower",
     "optimized_blast": "Rook's superpower: the crosshair appears",
     "blast_explode": "Rook's blast goes off",
+    "team_up": "a teammate joins a team-up by firing their superpower too",
+    "team_move": "a co-op team move goes off",
     # Enemies
     "enemy_hit": "an enemy is hurt",
     "enemy_defeat": "an enemy is beaten",
@@ -258,6 +260,8 @@ PLACEHOLDERS: dict[str, list[tuple[str, float, float, float]]] = {
     "cuteness_overflow": [("triangle", 1046, 1046, 0.07), ("triangle", 1318, 1318, 0.07), ("triangle", 1568, 1568, 0.07), ("triangle", 2093, 2093, 0.15)],
     "optimized_blast": [("square", 1000, 1000, 0.05), ("square", 1000, 1000, 0.05)],
     "blast_explode": [("noise", 1200, 80, 0.45)],
+    "team_up": [("triangle", 784, 784, 0.06), ("triangle", 1175, 1175, 0.1)],
+    "team_move": [("triangle", 523, 523, 0.08), ("triangle", 659, 659, 0.08), ("triangle", 784, 784, 0.08), ("noise", 900, 120, 0.35)],
     "enemy_hit": [("square", 220, 110, 0.06)],
     "enemy_defeat": [("square", 400, 800, 0.06), ("noise", 2000, 500, 0.12)],
     "gossip_spit": [("saw", 300, 700, 0.07)],
