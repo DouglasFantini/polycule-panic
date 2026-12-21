@@ -1,0 +1,25 @@
+# The Crossed Wires: the third level. Ends in the boss arena (Miscommunication).
+# One character = one 32x32 tile. Lines starting with '#' are comments.
+#   X  solid ground        P  hero start        .  empty air
+#   E  imp                 G  gossip (flies)    ^  static sparks
+#   A  alarm clock (hops)  C  checkpoint flag   |  boss gate
+#   M  Miscommunication, the boss
+# Phone lines at dusk. The middle crosses a switchboard of live static on
+# three poles, and the last stretch before the arena is full of gossips.
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X.................................................................................G.......................................................G...........|.............................X
+X.................................................G.............................................................................G.....................|.............................X
+X...............................................................................................................G.....................................|.............................X
+X.....................................................................................................................................................|.............................X
+X...............................................................................XXX...................................................................|.............................X
+X...............................................XXXX..........................................................XXXXXX..................................|.......XXXXX...XXXXX.........X
+X.............XXXXX........................................................XXX.......XXX..............................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X..P................E.....................E.............C.........^^^^....^^^^^^^^^^^^^^^^^^....E.....................C.....^^^^....E.......^^^...C...|.C.....................M.....X
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX

@@ -31,6 +31,7 @@ from polycule_panic.camera import Camera
 from polycule_panic.campaign import Theme
 from polycule_panic.entities.attacks import Hitbox, Projectile
 from polycule_panic.entities.boss import Boss, Jealousy
+from polycule_panic.entities.communication import Miscommunication
 from polycule_panic.entities.enemy import Alarm, Enemy, Gossip, Imp
 from polycule_panic.entities.scheduling import Scheduling
 from polycule_panic.entities.hero import Hero
@@ -44,7 +45,7 @@ VICTORY_DELAY = 2.5   # seconds between the boss falling and the win screen
 LEFT_BEHIND_TIME = 1.5  # seconds a co-op hero may be off screen before catching up
 
 # Which boss each boss letter in a level file stands for (see level.py).
-BOSSES: dict[str, type[Boss]] = {"B": Jealousy, "S": Scheduling}
+BOSSES: dict[str, type[Boss]] = {"B": Jealousy, "S": Scheduling, "M": Miscommunication}
 
 
 class World:
@@ -63,6 +64,7 @@ class World:
         self.out: set[int] = set()       # players with no lives left
         self.lives = settings.LIVES_PER_PLAYER * len(self.heroes)
         self._left_behind = [0.0] * len(self.heroes)
+        self.mixed_up = [0.0] * len(self.heroes)  # seconds left with left/right swapped
         self._acting_hero: Hero | None = None  # who is attacking right now
         self.enemies: list[Enemy] = [Imp(self.space, pos) for pos in level.imp_spawns]
         self.enemies += [Gossip(self.space, pos) for pos in level.gossip_spawns]
@@ -141,6 +143,22 @@ class World:
     def spawn_enemy(self, enemy: Enemy) -> None:
         self.enemies.append(enemy)
 
+    def hurt_enemy(self, enemy: Enemy, damage: int, knockback=(0, 0)) -> None:
+        """Hurt an enemy from outside an attack (a Reply heart, say).
+
+        It still flashes, shakes and freezes like any hit, but doesn't
+        fill anyone's superpower meter.
+        """
+        self._hurt_enemy(enemy, damage, knockback, charges_special=False)
+
+    def mix_up(self, hero: Hero, seconds: float) -> None:
+        """Swap this hero's left and right for a while (Miscommunication's static)."""
+        if hero in self.heroes:
+            i = self.heroes.index(hero)
+            if self.mixed_up[i] <= 0:
+                audio.play("comm_mixed_up")
+            self.mixed_up[i] = max(self.mixed_up[i], seconds)
+
     def hitstop(self, seconds: float) -> None:
         """Freeze the action for a moment. Overlapping freezes don't add up."""
         self.hitstop_timer = max(self.hitstop_timer, min(seconds, settings.HITSTOP_MAX))
@@ -211,6 +229,7 @@ class World:
         new.special_meter = old.special_meter
         new.invulnerable_timer = settings.HURT_INVULNERABILITY
         self.heroes[player] = new
+        self.mixed_up[player] = 0.0
         if len(self.heroes) == 1:
             self.camera.follow(new.position, 0, snap=True)
 
@@ -247,7 +266,11 @@ class World:
             if i in self.out:
                 continue
             self._acting_hero = hero  # attacks made now belong to this hero
-            hero.update(dt, actions[i] if i < len(actions) else ActionState(), self)
+            action = actions[i] if i < len(actions) else ActionState()
+            if self.mixed_up[i] > 0:
+                self.mixed_up[i] -= dt
+                action = _swap_left_right(action)
+            hero.update(dt, action, self)
         self._acting_hero = None
         self._keep_team_on_screen(dt)
         for enemy in list(self.enemies):  # a copy: the boss can add imps
@@ -373,7 +396,8 @@ class World:
             for hero in heroes:
                 if p.rect.colliderect(hero.rect):
                     p.dead = True
-                    self._hurt_hero(hero, p.damage, p.pos.x)
+                    if self._hurt_hero(hero, p.damage, p.pos.x) and p.mix_up:
+                        self.mix_up(hero, p.mix_up)
                     break
         self.enemy_projectiles = [p for p in self.enemy_projectiles if p.alive]
 
@@ -458,8 +482,12 @@ class World:
 
         for enemy in self.enemies:
             enemy.draw(surface, cam)
-        for hero in self.active_heroes:
+        for i, hero in enumerate(self.heroes):
+            if i in self.out:
+                continue
             hero.draw(surface, cam)
+            if self.mixed_up[i] > 0:
+                _draw_mixed_up(surface, cam.apply(hero.rect), self.mixed_up[i])
         for p in self.projectiles:
             pygame.draw.rect(surface, p.color, cam.apply(p.rect), border_radius=6)
         for p in self.enemy_projectiles:
@@ -492,9 +520,42 @@ def _union(rects: list[pygame.Rect]) -> pygame.Rect | None:
     return rects[0].unionall(rects[1:]) if rects else None
 
 
+def _swap_left_right(action: ActionState) -> ActionState:
+    """The same buttons, with left and right the wrong way round."""
+    swap = {"left": "right", "right": "left"}
+
+    def mixed(actions: set[str]) -> set[str]:
+        return {swap.get(a, a) for a in actions}
+
+    return ActionState(held=mixed(action.held), pressed=mixed(action.pressed), released=mixed(action.released))
+
+
+def _draw_mixed_up(surface: pygame.Surface, rect: pygame.Rect, seconds_left: float) -> None:
+    """Placeholder: two arrows swapping places over a mixed-up hero's head."""
+    if seconds_left < 1.0 and int(seconds_left * 10) % 2:
+        return  # blink in the last second, so you know it's wearing off
+    y = rect.top - 30
+    color = (120, 230, 240)
+    for direction in (-1, 1):
+        tip = rect.centerx + direction * 18
+        pygame.draw.polygon(surface, color, [(tip, y), (tip - direction * 10, y - 7), (tip - direction * 10, y + 7)])
+    label = art.text("?", 22, color)
+    surface.blit(label, label.get_rect(center=(rect.centerx, y)))
+
+
 def _draw_enemy_projectile(surface: pygame.Surface, p: Projectile, rect: pygame.Rect) -> None:
-    """Placeholder shots: an orb with a dark middle, or a calendar block."""
-    if p.style == "block":
+    """Placeholder shots: an orb with a dark middle, a calendar block,
+    a crackle of static, or one letter of a wall of text."""
+    if p.style == "static":
+        points = [(rect.left + i * rect.width / 6, rect.bottom if i % 2 else rect.top) for i in range(7)]
+        pygame.draw.lines(surface, p.color, False, points, 4)
+        pygame.draw.lines(surface, (255, 255, 255), False, points, 1)
+    elif p.style == "letter":
+        pygame.draw.rect(surface, p.color, rect, border_radius=3)
+        pygame.draw.rect(surface, (60, 40, 50), rect, 2, border_radius=3)
+        letter = art.text(p.label, 22, (60, 40, 50))
+        surface.blit(letter, letter.get_rect(center=rect.center))
+    elif p.style == "block":
         pygame.draw.rect(surface, (245, 240, 230), rect, border_radius=4)
         header = pygame.Rect(rect.x, rect.y, rect.width, rect.height // 3)
         pygame.draw.rect(surface, p.color, header, border_top_left_radius=4, border_top_right_radius=4)

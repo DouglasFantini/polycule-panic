@@ -52,7 +52,9 @@ class Projectile:
     knockback: float = 200.0
     through_walls: bool = False    # superpowers ignore the scenery
     charges_special: bool = True   # superpower attacks don't refill the meter
-    style: str = "orb"             # how the world draws it: "orb" or "block"
+    style: str = "orb"             # how the world draws it: "orb", "block", "static" or "letter"
+    label: str = ""                # a letter drawn on it (style "letter")
+    mix_up: float = 0.0            # seconds it swaps a hero's left and right (see World.mix_up)
     owner: object = None           # the Hero who fired it (set by the World)
     already_hit: set[int] = field(default_factory=set)
     dead: bool = False

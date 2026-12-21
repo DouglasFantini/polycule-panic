@@ -50,6 +50,17 @@ LEVELS: list[LevelInfo] = [
             hazard=(205, 95, 105),       # deadline spikes
         ),
     ),
+    LevelInfo(
+        file="crossed_wires",
+        name="The Crossed Wires",
+        win_line="Everyone finally said what they meant",
+        theme=Theme(
+            background=(44, 30, 48),     # phone lines at dusk
+            tile=(78, 70, 96),
+            tile_edge=(160, 145, 200),
+            hazard=(120, 230, 240),      # live static
+        ),
+    ),
 ]
 
 

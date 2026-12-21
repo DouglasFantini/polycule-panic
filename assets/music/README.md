@@ -8,8 +8,10 @@ part of the game is simply quiet (there are no placeholder tunes).
 | `title.ogg` | hero select screen |
 | `garden_of_thorns.ogg` | the first level |
 | `clockwork_calendar.ogg` | the second level |
+| `crossed_wires.ogg` | the third level |
 | `boss_jealousy.ogg` | the Jealousy boss fight |
 | `boss_scheduling.ogg` | the Scheduling boss fight |
+| `boss_miscommunication.ogg` | the Miscommunication boss fight |
 | `victory.ogg` | the win screen |
 
 A new level plays the track named after its level file, for example
