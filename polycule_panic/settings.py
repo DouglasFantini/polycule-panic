@@ -63,3 +63,4 @@ PLACEHOLDER_SOUNDS = True  # beep for sounds that have no file yet
 # --- Lives and co-op --------------------------------------------------------
 MAX_PLAYERS = 4
 LIVES_PER_PLAYER = 4    # the team shares a pool of this many lives per player
+BOSS_HP_PER_EXTRA_HERO = 0.5  # each extra hero adds half the boss's health (4 heroes: x2.5)

@@ -56,6 +56,8 @@ beep on the next run. No code change needed.
 | `menu_move.ogg` | moving between choices in a menu |
 | `menu_select.ogg` | confirming a choice in a menu |
 | `menu_back.ogg` | backing out of a choice (unlock a hero, leave the lobby) |
+| `menu_denied.ogg` | a menu choice that can't be picked (not enough love letters) |
+| `upgrade_bought.ogg` | an upgrade is bought on the upgrades screen |
 | `player_join.ogg` | a new player joins on the hero select screen |
 | `pause.ogg` | the game is paused or unpaused |
 | `game_over.ogg` | the team is out of lives |

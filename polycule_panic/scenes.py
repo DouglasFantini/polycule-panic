@@ -28,7 +28,7 @@ from dataclasses import dataclass
 import pygame
 
 from polycule_panic import art, audio, save, settings, upgrades
-from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level
+from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level, unlocked_levels
 from polycule_panic.heroes import HEROES, HeroDef
 from polycule_panic.input import ActionState, InputDevice, InputManager, KeyboardDevice, confirmed
 from polycule_panic.level import load_level
@@ -68,11 +68,19 @@ class _Slot:
 
 
 class HeroSelectScene(Scene):
-    """Up to four players join and each picks a different hero."""
+    """Up to four players join and each picks a different hero.
 
-    def __init__(self, inputs: InputManager, party: list[Player] | None = None):
+    Once a level is beaten, anyone can press up/down to start from any
+    level reached so far. `level` is where the cursor starts (the level
+    you were on, when you come here from the pause menu).
+    """
+
+    def __init__(self, inputs: InputManager, party: list[Player] | None = None, level: str | None = None):
         self.inputs = inputs
         self.slots: list[_Slot] = []
+        self.levels = unlocked_levels(save.progress().cleared)
+        files = [info.file for info in self.levels]
+        self.level_index = files.index(level) if level in files else 0
         audio.play_music("title")
         for player in party or []:
             device = player.device
@@ -103,6 +111,10 @@ class HeroSelectScene(Scene):
                     self.slots.append(_Slot(device, self._free_hero()))
                     audio.play("player_join")
                 continue
+            if len(self.levels) > 1 and actions.pressed & {"up", "down"}:
+                step = -1 if "up" in actions.pressed else 1
+                self.level_index = (self.level_index + step) % len(self.levels)
+                audio.play("menu_move")
             if not slot.locked:
                 if "left" in actions.pressed:
                     slot.cursor = (slot.cursor - 1) % len(HEROES)
@@ -125,7 +137,8 @@ class HeroSelectScene(Scene):
         if not had_players and "back" in inputs.any.pressed:
             return TitleScene()
         if start and self.slots and all(s.locked for s in self.slots):
-            return PlayScene([Player(s.device, HEROES[s.cursor]) for s in self.slots])
+            party = [Player(s.device, HEROES[s.cursor]) for s in self.slots]
+            return PlayScene(party, self.levels[self.level_index].file)
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -190,7 +203,12 @@ class HeroSelectScene(Scene):
         else:
             hint = "Left/Right to choose, jump to lock in, back to undo"
         _center(surface, art.text(hint, 24, (230, 230, 240)), w // 2, 500)
-        _center(surface, art.text("Up to 4 players: 2 on the keyboard + gamepads", 18, DIM), w // 2, 526)
+        if len(self.levels) > 1:
+            level = self.levels[self.level_index]
+            line = f"Start at:  < {level.name} >   (up/down)"
+            _center(surface, art.text(line, 22, (255, 225, 140)), w // 2, 526)
+        else:
+            _center(surface, art.text("Up to 4 players: 2 on the keyboard + gamepads", 18, DIM), w // 2, 526)
 
 
 class PlayScene(Scene):
@@ -275,9 +293,11 @@ class PlayScene(Scene):
         if world.boss is not None and world.boss_fight:
             self._draw_boss_bar(surface, world.boss)
 
-        help_text = "Pause: Esc / Enter / Start   Hitboxes: F1   Next level: F2   Mute: M"
-        if len(self.party) == 1:
-            help_text += "   Swap hero: 1-4   Restart: R"
+        help_text = "Pause: Esc / Enter / Start   Mute: M"
+        if world.show_debug:  # the testing keys, only once F1 is on
+            help_text += "   Hitboxes: F1   Next level: F2"
+            if len(self.party) == 1:
+                help_text += "   Swap hero: 1-4   Restart: R"
         surface.blit(art.text(help_text, 20, (170, 170, 180)), (16, settings.SCREEN_HEIGHT - 24))
 
         if self.banner_timer > 0 and world.boss is not None:

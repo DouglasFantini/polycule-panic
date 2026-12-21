@@ -3,8 +3,8 @@
 A 2D run-and-gun platformer about four adventurers, two couples in one
 polycule, fighting their way through relationship dilemmas to find true love.
 
-This is the **first milestone**: one complete level that ends in a boss,
-playable with all four heroes. There is no art yet: every character is a
+The whole story is playable: four levels, four bosses and an ending, solo
+or with up to four players. There is no art yet: every character is a
 coloured box, waiting for the concept artist (see `assets/sprites/`).
 What works today:
 
@@ -92,16 +92,26 @@ python -m polycule_panic
 | Attack      | X                 | K               | X / B          |
 | Superpower  | C                 | L               | Y / RB         |
 | Pause       | Enter / Esc       | Tab / Esc       | Start          |
+| Mute        | M                 | M               |                |
 
-Playing alone on the keyboard, both layouts work for you. Also: F1 shows
-collision boxes, and in solo play 1 2 3 4 swaps your hero on the spot and
-R restarts the level. F2 skips to the next level. M mutes or unmutes all sound.
+Playing alone on the keyboard, both layouts work for you.
+
+Once you have beaten a level, the hero select screen lets you start from
+any level reached so far (up/down), so nobody has to replay the garden
+to get back to the finale. "Change heroes" from the pause menu keeps
+the level you were on.
+
+Testing keys: F1 shows collision boxes (and lists the other testing keys
+in the corner), F2 skips to the next level, and in solo play 1 2 3 4
+swaps your hero on the spot and R restarts the level.
 
 **Co-op rules.** The team shares a pool of lives (4 per player). A hero
 who goes down with none left is out; when everyone is out, it's game over.
 The camera frames the whole team and nobody can walk off screen, so you
 move together. Anyone stuck off screen for a moment jumps back to a
 teammate, and when the boss gate closes everyone is pulled into the arena.
+Bosses get tougher with more heroes: each extra hero adds half the boss's
+health (`BOSS_HP_PER_EXTRA_HERO` in `settings.py`).
 
 **Team moves.** Fire your superpower near a teammate and pink lines link
 you to everyone whose meter is full: "TEAM UP!". If they fire theirs

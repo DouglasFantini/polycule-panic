@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import art, audio, settings
+from polycule_panic import art, audio, save, settings
+from polycule_panic.campaign import LEVELS
 from polycule_panic.input import CONFIRM, ActionState, InputManager, confirmed
 
 if TYPE_CHECKING:
@@ -93,6 +94,11 @@ class TitleScene:
         bob = round(6 * math.sin(self.time * 2))
         center(surface, art.text(settings.TITLE, 96, (255, 140, 170)), w // 2, 150 + bob)
         center(surface, art.text("Four adventurers. One heart-shaped quest.", 30, DIM), w // 2, 220)
+        cleared = sum(1 for info in LEVELS if save.progress().cleared.get(info.file))
+        if cleared:
+            done = cleared == len(LEVELS)
+            line = "Story complete! <3" if done else f"Levels cleared: {cleared} / {len(LEVELS)}"
+            center(surface, art.text(line, 24, (255, 150, 170)), w // 2, 252)
         self.menu.draw(surface, w // 2, 310)
         hint = "Up/Down to choose   Z, Space or gamepad A to pick"
         center(surface, art.text(hint, 22, DIM), w // 2, 500)
@@ -106,6 +112,7 @@ class ControlsScene:
         ("Attack", "X", "K", "X / B"),
         ("Superpower", "C", "L", "Y / RB"),
         ("Pause", "Enter / Esc", "Tab / Esc", "Start"),
+        ("Mute", "M", "M", ""),
     ]
 
     def handle_key(self, key: int) -> Scene | None:
@@ -124,14 +131,14 @@ class ControlsScene:
         for row, line in enumerate(self.LINES):
             color = HIGHLIGHT if row == 0 else settings.TEXT_COLOR
             for col, cell in enumerate(line):
-                center(surface, art.text(cell, 28, DIM if col == 0 else color), columns[col], 150 + row * 44)
+                center(surface, art.text(cell, 28, DIM if col == 0 else color), columns[col], 150 + row * 40)
         notes = [
             "Up to 4 players: two can share the keyboard, plus one per gamepad.",
             "Playing alone on the keyboard? Both layouts work for you.",
-            "F1 shows hitboxes, F2 skips a level. Solo: 1-4 swaps your hero.",
+            "Testing keys: F1 shows hitboxes, F2 skips a level. Solo: 1-4 swaps hero, R restarts.",
         ]
         for i, note in enumerate(notes):
-            center(surface, art.text(note, 24, DIM), w // 2, 420 + i * 28)
+            center(surface, art.text(note, 24, DIM), w // 2, 425 + i * 28)
         center(surface, art.text("Press any button to go back", 22, DIM), w // 2, 515)
 
 
@@ -159,7 +166,7 @@ class PauseScene:
         if choice == "Restart level":
             return PlayScene(self.play.party, self.play.level_name)
         if choice == "Change heroes":
-            return HeroSelectScene(inputs, self.play.party)
+            return HeroSelectScene(inputs, self.play.party, self.play.level_name)
         if choice == "Title screen":
             return TitleScene()
         return None
@@ -199,7 +206,7 @@ class GameOverScene:
         if choice == "Try again":
             return PlayScene(self.party, self.level_name)
         if choice == "Change heroes":
-            return HeroSelectScene(inputs, self.party)
+            return HeroSelectScene(inputs, self.party, self.level_name)
         if choice == "Title screen":
             return TitleScene()
         return None
