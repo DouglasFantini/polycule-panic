@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 class Weapon:
     name = "Weapon"
     move_multiplier = 1.0
+    damage_bonus = 0   # extra damage per shot, from upgrades (see upgrades.py)
 
     def update(self, dt: float, hero: Hero, actions: ActionState, world: World) -> None:
         raise NotImplementedError
@@ -177,7 +178,7 @@ class Bow(Weapon):
             Projectile(
                 pos=pygame.Vector2(r.centerx + 16 * hero.facing, r.centery - 4),
                 vel=pygame.Vector2((1100 if strong else 700) * hero.facing, 0),
-                damage=2 if strong else 1,
+                damage=(2 if strong else 1) + self.damage_bonus,
                 size=(26, 4) if strong else (18, 4),
                 color=(255, 220, 120) if strong else (230, 200, 160),
                 pierce=strong,
@@ -214,7 +215,7 @@ class MagicPen(Weapon):
                 Projectile(
                     pos=pygame.Vector2(r.centerx + 18 * hero.facing, r.top + 8),
                     vel=pygame.Vector2(380 * hero.facing, -60),
-                    damage=1,
+                    damage=1 + self.damage_bonus,
                     size=(14, 14),
                     color=(255, 140, 220),
                     homing=4.0,

@@ -58,7 +58,7 @@ class TitleScene:
     """The first screen."""
 
     def __init__(self) -> None:
-        options = ["Play", "Controls"]
+        options = ["Play", "Upgrades", "Controls"]
         if not IS_WEB:  # a browser tab can't quit itself
             options.append("Quit")
         self.menu = Menu(options)
@@ -76,6 +76,10 @@ class TitleScene:
         choice = self.menu.update(inputs.any)
         if choice == "Play" or (choice is None and "pause" in inputs.any.pressed and "back" not in inputs.any.pressed):
             return HeroSelectScene(inputs)
+        if choice == "Upgrades":
+            from polycule_panic.upgrade_screen import UpgradeScene
+
+            return UpgradeScene()
         if choice == "Controls":
             return ControlsScene()
         if choice == "Quit":

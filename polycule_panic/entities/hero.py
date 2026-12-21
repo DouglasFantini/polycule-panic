@@ -79,7 +79,7 @@ class Hero:
     def gain_special(self, damage_dealt: int) -> None:
         """Called by the world whenever one of our attacks hurts an enemy."""
         was_ready = self.special_ready
-        self.special_meter = min(1.0, self.special_meter + damage_dealt * SPECIAL_PER_DAMAGE)
+        self.special_meter = min(1.0, self.special_meter + damage_dealt * SPECIAL_PER_DAMAGE * self.hero_def.special_gain)
         if self.special_ready and not was_ready:
             audio.play("special_ready")
 

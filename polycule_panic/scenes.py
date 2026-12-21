@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 import pygame
 
-from polycule_panic import art, audio, settings
+from polycule_panic import art, audio, save, settings, upgrades
 from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level
 from polycule_panic.heroes import HEROES, HeroDef
 from polycule_panic.input import ActionState, InputDevice, InputManager, KeyboardDevice, confirmed
@@ -200,7 +200,8 @@ class PlayScene(Scene):
         self.party = party
         self.level_name = level_name
         self.info = level_info(level_name)
-        self.world = World(load_level(level_name), [p.hero_def for p in party], self.info.theme)
+        # Each hero goes in with the upgrades bought for them (upgrades.py).
+        self.world = World(load_level(level_name), [upgrades.apply(p.hero_def) for p in party], self.info.theme)
         audio.play_music(level_name)  # music is named after the level
         self.banner_timer = 0.0  # shows the boss's name when the fight starts
         self.was_fighting = False
@@ -228,7 +229,7 @@ class PlayScene(Scene):
             # 1-4: swap hero on the spot (handy for testing all four)
             if pygame.K_1 <= key < pygame.K_1 + len(HEROES):
                 hero_def = HEROES[key - pygame.K_1]
-                self.world.swap_hero(hero_def)
+                self.world.swap_hero(upgrades.apply(hero_def))
                 self.party[0] = Player(self.party[0].device, hero_def)
         return None
 
@@ -329,9 +330,18 @@ class VictoryScene(Scene):
         self.falls = world.falls
         self.wait = 0.8  # ignore button mashing from the fight for a moment
         audio.play_music("victory")
+        # Pay out love letters for the clear and save right away.
+        self.letters_earned = upgrades.award_clear(info.file, self.falls)
+        save.write()
 
     def update(self, dt: float, inputs: InputManager) -> Scene | None:
+        from polycule_panic.upgrade_screen import UpgradeScene
+
         self.wait -= dt
+        if self.wait <= 0 and "special" in inputs.any.pressed:
+            audio.play("menu_select")
+            self.wait = 0.3  # so the press that closes the shop doesn't also continue
+            return UpgradeScene(back_to=self)
         if self.wait <= 0 and confirmed(inputs.any):
             audio.play("menu_select")
             if self.next is not None:
@@ -352,6 +362,9 @@ class VictoryScene(Scene):
         ]
         for i, line in enumerate(lines):
             _center(surface, art.text(line, 32, settings.TEXT_COLOR), w // 2, 250 + i * 40)
+        letters = f"+{self.letters_earned} love letters  (you have {save.progress().letters})"
+        _center(surface, art.text(letters, 30, (255, 150, 170)), w // 2, 380)
+        _center(surface, art.text("Press superpower (C / L / Y) to spend them on upgrades", 22, (180, 180, 190)), w // 2, 420)
         if self.next is not None:
             prompt = f"Press jump: on to {self.next.name}"
         else:

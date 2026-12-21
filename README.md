@@ -44,6 +44,14 @@ What works today:
   itself to the far side of the arena. At half health it is OVERBOOKED:
   two alarm clocks, faster, smaller free slots, double rings
 - A win screen with your time and falls, then on to the next level
+- **Upgrades and saved progress**: beating a level pays out love letters
+  (3 the first time, 1 for a replay, +1 if nobody fell). Spend them on the
+  Upgrades screen (title menu, or press superpower on the win screen):
+  each hero has two weapon tiers and two superpower tiers (the meter fills
+  faster, then the power itself gets stronger). Progress saves on its own:
+  to a file on the desktop (`%APPDATA%/PolyculePanic/save.json` on
+  Windows, `~/.local/share/polycule-panic/save.json` elsewhere) and to
+  localStorage in the browser
 
 ## Run it
 
@@ -94,6 +102,9 @@ polycule_panic/
   heroes.py        the four heroes as data (stats, colour, weapon)
   art.py           loads a sprite PNG, or draws a placeholder box
   audio.py         plays sounds and music by name, or a placeholder beep
+  upgrades.py      hero upgrade tiers, their costs, and love letter rewards
+  upgrade_screen.py the upgrades shop (placeholder UI)
+  save.py          saved progress: a file on desktop, localStorage in the browser
   entities/
     hero.py        the player character (one class for all four)
     weapons.py     sword, sledgehammer, bow, magic pen
