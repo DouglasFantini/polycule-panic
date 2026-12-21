@@ -230,14 +230,14 @@ def test_victory_keeps_the_whole_party_for_the_next_level():
     assert [p.hero_def.name for p in following.party] == ["Juniper", "Wren"]
 
 
-def test_after_the_last_level_victory_goes_back_to_hero_select():
+def test_after_the_last_level_victory_plays_the_ending():
+    from polycule_panic.ending import EndingScene
+
     play = PlayScene(HEROES[2], LEVELS[-1].file)
     d = Driver(VictoryScene(play.world, play.info, play.party))
     for _ in range(60):
         d.frame()
-    lobby = d.tap(pygame.K_z)
-    assert isinstance(lobby, HeroSelectScene)
-    assert HEROES[lobby.slots[0].cursor].name == "Juniper"
+    assert isinstance(d.tap(pygame.K_z), EndingScene)
 
 
 class FakeJoystick:

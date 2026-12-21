@@ -51,6 +51,19 @@ What works today:
   heart that hurts it if you hit them (answer them!), and its wall of text
   comes low (jump it) or high (stay on the floor). At half health it starts
   SHOUTING: two gossips, faster, more bubbles, two walls in a row
+- **The Court of Opinion**, level 4 and the finale: a courthouse at night.
+  Up the steps, past the pews of the public gallery and through a hall of
+  pointed fingers, with every kind of enemy along the way
+- **Outside Judgment**, the final boss ("what will people think?"): a marble
+  judge with too many eyes. Its SPOTLIGHT follows a hero, flickers, then
+  glares down the whole column (step out of it, or, in co-op, STAND
+  TOGETHER in it: two heroes in the light shatter it and fluster the boss).
+  It throws LABELS ("WEIRD", "IT WON'T LAST") that stick to the floor and
+  sting until one hit shakes them off, and its VERDICT gavel sends a
+  shockwave both ways. At half health THE CROWD TURNS: two gossips, two
+  spotlights, more labels, two slams
+- **The ending**: beat Outside Judgment and the story closes on the four
+  heroes, together
 - A win screen with your time and falls, then on to the next level
 - **Upgrades and saved progress**: beating a level pays out love letters
   (3 the first time, 1 for a replay, +1 if nobody fell). Spend them on the
@@ -120,6 +133,7 @@ polycule_panic/
   __main__.py      entry point (python -m polycule_panic)
   game.py          the main loop: input -> update -> draw, 60 times a second
   scenes.py        hero select (co-op lobby), PlayScene, VictoryScene
+  ending.py        the ending, after the final boss
   menus.py         title, controls, pause and game over screens
   campaign.py      the order of the levels, their names and colours
   world.py         everything inside a level, and the order of one frame
@@ -144,6 +158,7 @@ polycule_panic/
     boss.py        Boss base class, and Jealousy: a state machine
     scheduling.py  Scheduling, the level 2 boss
     communication.py Miscommunication, the level 3 boss, and its speech bubbles
+    judgment.py    Outside Judgment, the final boss: spotlights, labels, gavel
 levels/            level files: draw levels with letters in a text editor
 assets/sprites/    drop PNGs here to replace the boxes (see its README)
 assets/sounds/     drop .ogg files here to replace the beeps (see its README)

@@ -11,7 +11,7 @@ The letters:
     E  jealous imp           G  gossip (flies)
     A  alarm clock (hops)    |  boss gate: closes behind you
     B  boss: Jealousy        S  boss: Scheduling
-    M  boss: Miscommunication
+    M  boss: Miscommunication  J  boss: Outside Judgment
 """
 
 from dataclasses import dataclass, field
@@ -32,7 +32,7 @@ CHECKPOINT = "C"
 ALARM = "A"
 GATE = "|"
 # Each boss has its own letter. world.py turns the letter into the boss.
-BOSS_LETTERS = ("B", "S", "M")
+BOSS_LETTERS = ("B", "S", "M", "J")
 
 
 @dataclass

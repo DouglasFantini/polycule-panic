@@ -95,6 +95,11 @@ SOUNDS: dict[str, str] = {
     "comm_bubble": "Miscommunication says something (a speech bubble appears)",
     "comm_answer": "a hero answers (hits) a speech bubble",
     "comm_wall": "Miscommunication sends a wall of text",
+    "judge_spotlight": "Outside Judgment points a spotlight at a hero",
+    "judge_glare": "the spotlight glares down",
+    "judge_together": "heroes stand together in the spotlight and it shatters",
+    "judge_label": "Outside Judgment throws a label",
+    "judge_gavel": "Outside Judgment slams its gavel (a shockwave)",
     # Level and menus
     "checkpoint": "a checkpoint flag is reached",
     "menu_move": "moving between choices in a menu",
@@ -112,10 +117,13 @@ MUSIC: dict[str, str] = {
     "garden_of_thorns": "the first level",
     "clockwork_calendar": "the second level",
     "crossed_wires": "the third level",
+    "court_of_opinion": "the fourth and final level",
     "boss_jealousy": "the Jealousy boss fight",
     "boss_scheduling": "the Scheduling boss fight",
     "boss_miscommunication": "the Miscommunication boss fight",
+    "boss_outside_judgment": "the Outside Judgment boss fight (the finale)",
     "victory": "the win screen",
+    "ending": "the ending, after the final boss",
 }
 
 SAME_SOUND_GAP = 0.04   # seconds: the same sound won't restart faster than this
@@ -294,6 +302,11 @@ PLACEHOLDERS: dict[str, list[tuple[str, float, float, float]]] = {
     "comm_bubble": [("sine", 600, 750, 0.05), ("sine", 500, 450, 0.07)],
     "comm_answer": [("triangle", 784, 784, 0.05), ("triangle", 1175, 1175, 0.1)],
     "comm_wall": [("square", 1200, 1200, 0.02), ("rest", 0, 0, 0.03), ("square", 1100, 1100, 0.02), ("rest", 0, 0, 0.03), ("square", 1300, 1300, 0.02), ("noise", 800, 200, 0.15)],
+    "judge_spotlight": [("sine", 400, 800, 0.25)],
+    "judge_glare": [("noise", 3000, 1500, 0.15), ("sine", 1200, 900, 0.15)],
+    "judge_together": [("triangle", 523, 523, 0.08), ("triangle", 659, 659, 0.08), ("triangle", 784, 784, 0.08), ("triangle", 1046, 1046, 0.25)],
+    "judge_label": [("saw", 500, 300, 0.08)],
+    "judge_gavel": [("square", 120, 60, 0.08), ("noise", 500, 60, 0.35)],
     "checkpoint": [("triangle", 784, 784, 0.08), ("triangle", 1046, 1046, 0.16)],
     "menu_move": [("square", 660, 660, 0.03)],
     "menu_select": [("square", 660, 660, 0.05), ("square", 990, 990, 0.08)],

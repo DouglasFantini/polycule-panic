@@ -5,7 +5,7 @@ Adding a level is two steps:
   2. add a LevelInfo to LEVELS below
 
 Beating a level's boss takes you to the next one in the list. Beating
-the last one goes back to hero select.
+the last one (the finale) plays the ending (ending.py).
 """
 
 from __future__ import annotations
@@ -59,6 +59,17 @@ LEVELS: list[LevelInfo] = [
             tile=(78, 70, 96),
             tile_edge=(160, 145, 200),
             hazard=(120, 230, 240),      # live static
+        ),
+    ),
+    LevelInfo(
+        file="court_of_opinion",
+        name="The Court of Opinion",
+        win_line="Let them talk. We know who we are.",
+        theme=Theme(
+            background=(22, 24, 42),     # a courthouse at night
+            tile=(120, 118, 135),        # cold marble
+            tile_edge=(215, 210, 225),
+            hazard=(235, 200, 110),      # gilded pointing fingers
         ),
     ),
 ]

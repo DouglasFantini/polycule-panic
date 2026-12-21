@@ -47,6 +47,11 @@ beep on the next run. No code change needed.
 | `comm_bubble.ogg` | Miscommunication says something (a speech bubble appears) |
 | `comm_answer.ogg` | a hero answers (hits) a speech bubble |
 | `comm_wall.ogg` | Miscommunication sends a wall of text |
+| `judge_spotlight.ogg` | Outside Judgment points a spotlight at a hero |
+| `judge_glare.ogg` | the spotlight glares down |
+| `judge_together.ogg` | heroes stand together in the spotlight and it shatters |
+| `judge_label.ogg` | Outside Judgment throws a label |
+| `judge_gavel.ogg` | Outside Judgment slams its gavel (a shockwave) |
 | `checkpoint.ogg` | a checkpoint flag is reached |
 | `menu_move.ogg` | moving between choices in a menu |
 | `menu_select.ogg` | confirming a choice in a menu |

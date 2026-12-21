@@ -35,6 +35,7 @@ from polycule_panic.entities.communication import Miscommunication
 from polycule_panic.entities.enemy import Alarm, Enemy, Gossip, Imp
 from polycule_panic.entities.scheduling import Scheduling
 from polycule_panic.entities.hero import Hero
+from polycule_panic.entities.judgment import OutsideJudgment
 from polycule_panic.entities.particles import pop
 from polycule_panic.entities.superpowers import Effect
 from polycule_panic.heroes import HeroDef
@@ -45,7 +46,12 @@ VICTORY_DELAY = 2.5   # seconds between the boss falling and the win screen
 LEFT_BEHIND_TIME = 1.5  # seconds a co-op hero may be off screen before catching up
 
 # Which boss each boss letter in a level file stands for (see level.py).
-BOSSES: dict[str, type[Boss]] = {"B": Jealousy, "S": Scheduling, "M": Miscommunication}
+BOSSES: dict[str, type[Boss]] = {
+    "B": Jealousy,
+    "S": Scheduling,
+    "M": Miscommunication,
+    "J": OutsideJudgment,
+}
 
 
 class World:
@@ -545,8 +551,15 @@ def _draw_mixed_up(surface: pygame.Surface, rect: pygame.Rect, seconds_left: flo
 
 def _draw_enemy_projectile(surface: pygame.Surface, p: Projectile, rect: pygame.Rect) -> None:
     """Placeholder shots: an orb with a dark middle, a calendar block,
-    a crackle of static, or one letter of a wall of text."""
-    if p.style == "static":
+    a crackle of static, one letter of a wall of text, or a gavel's shockwave."""
+    if p.style == "wave":
+        # The top half of an ellipse: a bump rolling along the floor.
+        old_clip = surface.get_clip()
+        surface.set_clip(rect.clip(old_clip))
+        pygame.draw.ellipse(surface, p.color, (rect.left, rect.top, rect.width, rect.height * 2))
+        pygame.draw.ellipse(surface, (255, 255, 235), (rect.left + 6, rect.top + 6, rect.width - 12, rect.height * 2 - 12), 2)
+        surface.set_clip(old_clip)
+    elif p.style == "static":
         points = [(rect.left + i * rect.width / 6, rect.bottom if i % 2 else rect.top) for i in range(7)]
         pygame.draw.lines(surface, p.color, False, points, 4)
         pygame.draw.lines(surface, (255, 255, 255), False, points, 1)
