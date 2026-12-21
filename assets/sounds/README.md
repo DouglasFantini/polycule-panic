@@ -22,6 +22,8 @@ beep on the next run. No code change needed.
 | `cuteness_overflow.ogg` | Juniper's superpower |
 | `optimized_blast.ogg` | Rook's superpower: the crosshair appears |
 | `blast_explode.ogg` | Rook's blast goes off |
+| `team_up.ogg` | a teammate joins a team-up by firing their superpower too |
+| `team_move.ogg` | a co-op team move goes off |
 | `enemy_hit.ogg` | an enemy is hurt |
 | `enemy_defeat.ogg` | an enemy is beaten |
 | `gossip_spit.ogg` | a gossip spits a rumour |
