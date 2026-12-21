@@ -78,6 +78,10 @@ class World:
         self.boss: Boss | None = None
         if level.boss_spawn is not None:
             self.boss = BOSSES[level.boss_letter](self.space, level.boss_spawn)
+            # More heroes hit harder, so the boss gets tougher in co-op.
+            scale = 1 + settings.BOSS_HP_PER_EXTRA_HERO * (len(self.heroes) - 1)
+            self.boss.MAX_HP = round(type(self.boss).MAX_HP * scale)
+            self.boss.hp = self.boss.MAX_HP
             self.enemies.append(self.boss)
 
         self.hitboxes: list[Hitbox] = []

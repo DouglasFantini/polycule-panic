@@ -89,3 +89,14 @@ def next_level(file: str) -> LevelInfo | None:
         return None
     index = files.index(file) + 1
     return LEVELS[index] if index < len(LEVELS) else None
+
+
+def unlocked_levels(cleared: dict[str, int]) -> list[LevelInfo]:
+    """The levels a team may start from: the first one, every level
+    already beaten, and the one right after each beaten level."""
+    unlocked = []
+    for i, info in enumerate(LEVELS):
+        before = LEVELS[i - 1].file if i > 0 else None
+        if i == 0 or cleared.get(info.file) or (before and cleared.get(before)):
+            unlocked.append(info)
+    return unlocked

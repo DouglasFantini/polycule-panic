@@ -12,7 +12,13 @@ next run, with no code change.
 | `rook.png`    | Rook                  | 28 x 44           |
 | `imp.png`     | Jealous imp (enemy)   | 26 x 30           |
 | `gossip.png`  | Gossip (flying enemy) | 30 x 22           |
-| `jealousy.png`| Jealousy (boss)       | 88 x 112          |
+| `alarm.png`   | Alarm clock (enemy)   | 26 x 26           |
+| `speech_bubble.png` | Miscommunication's speech bubble | 64 x 34 |
+| `label.png`   | Outside Judgment's thrown label | width varies x 24 (the word is drawn by the game only without a sprite) |
+| `jealousy.png`| Jealousy (boss 1)     | 88 x 112          |
+| `scheduling.png` | Scheduling (boss 2) | 96 x 104         |
+| `miscommunication.png` | Miscommunication (boss 3) | 96 x 108 |
+| `outside_judgment.png` | Outside Judgment (final boss) | 112 x 124 |
 
 Rules for now:
 - Draw the character **facing right**. The game flips it for facing left.
