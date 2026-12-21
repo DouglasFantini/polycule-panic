@@ -2,12 +2,12 @@
 
     TitleScene -> HeroSelectScene -> PlayScene -> VictoryScene -> PlayScene (next level)
                                       |   ^          (after the last level:
-                         pause button v   | resume    back to hero select)
+                         pause button v   | resume    EndingScene -> TitleScene)
                                    PauseScene
                   out of lives -> GameOverScene
 
-Title, controls, pause and game over live in menus.py. The level order
-lives in campaign.py.
+Title, controls, pause and game over live in menus.py, the ending in
+ending.py. The level order lives in campaign.py.
 
 A scene has three methods. Game.run() calls them every frame:
     handle_key(key)       a key was pressed (for debug keys like F1)
@@ -346,7 +346,9 @@ class VictoryScene(Scene):
             audio.play("menu_select")
             if self.next is not None:
                 return PlayScene(self.party, self.next.file)
-            return HeroSelectScene(inputs, self.party)
+            from polycule_panic.ending import EndingScene
+
+            return EndingScene()
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -368,7 +370,7 @@ class VictoryScene(Scene):
         if self.next is not None:
             prompt = f"Press jump: on to {self.next.name}"
         else:
-            prompt = "You beat every level! Press jump to play again"
+            prompt = "You beat every level! Press jump for the ending"
         _center(surface, art.text(prompt, 24, (180, 180, 190)), w // 2, 470)
 
 

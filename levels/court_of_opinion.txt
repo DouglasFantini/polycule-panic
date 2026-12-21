@@ -1,0 +1,26 @@
+# The Court of Opinion: the fourth and final level. Ends in the boss arena (Outside Judgment).
+# One character = one 32x32 tile. Lines starting with '#' are comments.
+#   X  solid ground        P  hero start        .  empty air
+#   E  imp                 G  gossip (flies)    ^  pointed fingers
+#   A  alarm clock (hops)  C  checkpoint flag   |  boss gate
+#   J  Outside Judgment, the boss
+# A courthouse at night. Up the steps, past the pews of the public gallery,
+# through a hall of pointed fingers, to the judge's bench.
+# The arena ledges sit at the two ends: the boss never walks under them.
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X...............................................................................G..............................................................G......|.............................X
+X...............................................................G.............................................................G.......................|.............................X
+X...................................G.........................................................G.......................................G...............|.............................X
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X.....................................................................................................................................................|.............................X
+X......................................E......................XXXX......XXXX......XXXX.......................................XXXX.....................|.XXXX...................XXXX.X
+X...............................XXXXXXXXXXXXXX........................................................................................................|.............................X
+X...........................XXXXXXXXXXXXXXXXXXXXX.....................................................................................................|.............................X
+X..P............E.......XXXXXXXXXXXXXXXXXXXXXXXXXXXX....C...........E.........A.........E...............C.....^^^^...A...^^^^............E...A...C....|.C.................J.........X
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
