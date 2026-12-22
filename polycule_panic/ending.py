@@ -19,6 +19,7 @@ from polycule_panic import art, audio, save, settings
 from polycule_panic.entities.enemy import draw_heart
 from polycule_panic.heroes import HEROES
 from polycule_panic.input import InputManager, confirmed
+from polycule_panic.ui import Footer
 
 LINES = (
     "Jealousy. Scheduling. Miscommunication. Outside Judgment.",
@@ -41,6 +42,7 @@ class EndingScene:
         self.wait = 1.0   # ignore buttons still being mashed from the fight
         self.hearts: list[list[float]] = []   # [x, y, speed, size, wobble phase]
         self.heart_timer = 0.0
+        self.footer = Footer((("confirm",), "Skip"))
         audio.play_music("ending")
 
     @property
@@ -56,6 +58,8 @@ class EndingScene:
         self.time += dt
         self.wait -= dt
         self._update_hearts(dt)
+        self.footer.hints = ((("confirm",), "Title screen" if self.all_shown else "Skip"),)
+        self.footer.update(inputs)
         if self.wait <= 0 and confirmed(inputs.any):
             audio.play("menu_select")
             if not self.all_shown:
@@ -107,13 +111,10 @@ class EndingScene:
             _center(surface, image, w // 2, 40 + i * 42)
 
         if self.all_shown:
-            pulse = 0.5 + 0.5 * math.sin(self.time * 3)
             _center(surface, art.text("THE END", 48, (255, 140, 170)), w // 2, 318)
             letters = save.progress().letters
             _center(surface, art.text(f"Thank you for playing!   Love letters saved: {letters}", 22, SOFT), w // 2, 356)
-            hint = art.text("Press jump to return to the title", 20, SOFT).copy()
-            hint.set_alpha(round(120 + 135 * pulse))
-            _center(surface, hint, w // 2, 520)
+        self.footer.draw(surface)
 
 
 def _center(surface: pygame.Surface, image: pygame.Surface, x: int, y: int) -> None:

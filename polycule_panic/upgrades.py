@@ -138,6 +138,13 @@ def next_tier(hero_key: str, track: str, progress: save.Progress | None = None) 
     return available[owned] if owned < len(available) else None
 
 
+def can_buy_something(progress: save.Progress | None = None) -> bool:
+    """Are there enough letters for at least one upgrade nobody has yet?"""
+    progress = progress or save.progress()
+    offers = (next_tier(hero, track, progress) for hero in UPGRADES for track in TRACKS)
+    return any(tier is not None and tier.cost <= progress.letters for tier in offers)
+
+
 def apply(hero_def: HeroDef, progress: save.Progress | None = None) -> HeroDef:
     """The hero with every upgrade the save has bought for them."""
     progress = progress or save.progress()

@@ -39,12 +39,18 @@ def _lobby_with_solo_player(level=None):
     return d
 
 
-def test_lobby_can_start_from_a_later_level():
+def test_lobby_starts_at_the_first_level_not_beaten_yet():
+    save.progress().cleared[LEVELS[0].file] = 1
+    play = _lobby_with_solo_player().tap(pygame.K_z)
+    assert isinstance(play, PlayScene) and play.level_name == LEVELS[1].file
+
+
+def test_lobby_can_go_back_to_an_earlier_level():
     save.progress().cleared[LEVELS[0].file] = 1
     d = _lobby_with_solo_player()
-    d.tap(pygame.K_DOWN)
+    d.tap(pygame.K_UP)
     play = d.tap(pygame.K_z)
-    assert isinstance(play, PlayScene) and play.level_name == LEVELS[1].file
+    assert play.level_name == LEVELS[0].file
 
 
 def test_new_save_always_starts_at_the_first_level():

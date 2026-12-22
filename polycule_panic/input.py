@@ -8,6 +8,7 @@ The pieces:
     InputDevice     anything a person can hold: one half of the keyboard,
                     or one gamepad. Each frame it says which actions are held.
     ActionState     what one device did this frame (held / pressed / released).
+    Pointer         the mouse (or a finger), for menus only.
     InputManager    reads every device once per frame. Menus use `any`
                     (all devices merged), the game uses `state_for(device)`.
 
@@ -22,7 +23,7 @@ from dataclasses import dataclass, field
 
 import pygame
 
-ACTIONS = ("left", "right", "up", "down", "jump", "attack", "special", "dash", "pause", "back")
+ACTIONS = ("left", "right", "up", "down", "jump", "attack", "special", "dash", "pause", "back", "confirm")
 
 # --- Keyboard ------------------------------------------------------------------
 # Two halves, so two people can share one keyboard. When only one person
@@ -38,6 +39,7 @@ ARROWS_KEYS: dict[str, tuple[int, ...]] = {
     "dash": (pygame.K_v,),
     "pause": (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_p),
     "back": (pygame.K_ESCAPE, pygame.K_BACKSPACE),
+    "confirm": (pygame.K_RETURN, pygame.K_KP_ENTER),   # menus only
 }
 WASD_KEYS: dict[str, tuple[int, ...]] = {
     "left": (pygame.K_a,),
@@ -81,14 +83,22 @@ WEB_DPAD = {"up": 12, "down": 13, "left": 14, "right": 15}
 STICK_DEADZONE = 0.5
 RIGHT_TRIGGER_AXIS = 5    # desktop: triggers are axes (-1 resting, 1 squeezed)
 
-# Menus pick with jump or attack, but B is both "attack" and "back", so a
-# press that includes "back" never counts as picking.
-CONFIRM = frozenset({"jump", "attack"})
+# Menus pick with jump, attack or Enter, but B is both "attack" and "back",
+# so a press that includes "back" never counts as picking.
+CONFIRM = frozenset({"jump", "attack", "confirm"})
 
 
 def confirmed(actions: ActionState) -> bool:
     """True if this frame's press means "pick this" in a menu."""
     return bool(actions.pressed & CONFIRM) and "back" not in actions.pressed
+
+
+def wants_back(actions: ActionState) -> bool:
+    """True if this frame's press means "leave this menu".
+
+    Enter pauses the game, but inside a menu it picks things instead.
+    """
+    return "back" in actions.pressed or ("pause" in actions.pressed and "confirm" not in actions.pressed)
 
 
 def looks_like_gamepad(joystick) -> bool:
@@ -113,10 +123,14 @@ def looks_like_gamepad(joystick) -> bool:
     return joystick.get_numhats() >= 1 and joystick.get_numbuttons() >= 6
 
 
-# What to call each device's buttons on screen (signposts, hints).
-ARROWS_NAMES = {"jump": "Z", "attack": "X", "special": "C", "dash": "V"}
-WASD_NAMES = {"jump": "J", "attack": "K", "special": "L", "dash": "I"}
-PAD_NAMES = {"jump": "A", "attack": "X", "special": "Y", "dash": "LB"}
+# What to call each device's buttons on screen (signposts, button prompts).
+_DIRECTIONS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right"}
+ARROWS_NAMES = {"jump": "Z", "attack": "X", "special": "C", "dash": "V",
+                "confirm": "Enter", "back": "Esc", "pause": "Esc", **_DIRECTIONS}
+WASD_NAMES = {"jump": "J", "attack": "K", "special": "L", "dash": "I",
+              "confirm": "J", "back": "Esc", "pause": "Esc", "up": "W", "down": "S", "left": "A", "right": "D"}
+PAD_NAMES = {"jump": "A", "attack": "X", "special": "Y", "dash": "LB",
+             "confirm": "A", "back": "B", "pause": "Start", **_DIRECTIONS}
 
 
 @dataclass
@@ -140,6 +154,18 @@ class ActionState:
     def next(self, held: set[str]) -> ActionState:
         """The state for this frame, given last frame's state and what is held now."""
         return ActionState(held=held, pressed=held - self.held, released=self.held - held)
+
+
+@dataclass
+class Pointer:
+    """The mouse during this frame, in game pixels."""
+
+    pos: tuple[int, int] = (-1, -1)
+    moved: bool = False
+    clicked: bool = False   # the left button went down THIS frame
+
+    def clicked_on(self, rect: pygame.Rect) -> bool:
+        return self.clicked and rect.collidepoint(self.pos)
 
 
 class InputDevice:
@@ -241,6 +267,9 @@ class InputManager:
         self.unplugged: list[GamepadDevice] = []  # waiting to be plugged back in
         self.states: dict[InputDevice, ActionState] = {}
         self.any = ActionState()
+        self.pointer = Pointer()
+        self._next_pointer = Pointer()   # filled in by events, used on the next update()
+        self.last_device: InputDevice = self.arrows   # whose button names menus should show
         # Plain pygame needs this before joysticks work.
         if not pygame.joystick.get_init():
             pygame.joystick.init()
@@ -251,8 +280,12 @@ class InputManager:
         return [self.arrows, self.wasd, *self.gamepads.values()]
 
     def handle_event(self, event: pygame.event.Event) -> None:
-        """Pass pygame events here so plugged/unplugged gamepads are noticed."""
-        if event.type == pygame.JOYDEVICEADDED:
+        """Pass pygame events here: the mouse, and gamepads coming and going."""
+        if event.type == pygame.MOUSEMOTION:
+            self._next_pointer.pos, self._next_pointer.moved = event.pos, True
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self._next_pointer.pos, self._next_pointer.clicked = event.pos, True
+        elif event.type == pygame.JOYDEVICEADDED:
             joystick = pygame.joystick.Joystick(event.device_index)
             if joystick.get_instance_id() in self.gamepads or not looks_like_gamepad(joystick):
                 return
@@ -286,7 +319,18 @@ class InputManager:
             held = device.read(keys)
             self.states[device] = self.states.get(device, ActionState()).next(held)
             all_held |= held
+        # Esc is on both keyboard halves: then stay with the half in use.
+        active = [device for device in self.devices if self.states[device].pressed]
+        if active and self.last_device not in active:
+            self.last_device = active[0]
         self.any = self.any.next(all_held)
+        self.pointer, self._next_pointer = self._next_pointer, Pointer(self._next_pointer.pos)
+
+    def press(self, action: str, device: InputDevice | None = None) -> None:
+        """Pretend a button was pressed this frame (a click on a button prompt)."""
+        self.any.pressed.add(action)
+        if device is not None:
+            self.state_for(device).pressed.add(action)
 
     def state_for(self, device: InputDevice) -> ActionState:
         return self.states.get(device, ActionState())
