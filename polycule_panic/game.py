@@ -11,13 +11,14 @@ import sys
 
 import pygame
 
-from polycule_panic import audio, options, settings
+from polycule_panic import art, audio, options, settings, ui
 from polycule_panic.input import InputManager
 from polycule_panic.menus import PauseScene, TitleScene
-from polycule_panic.scenes import Scene
+from polycule_panic.scenes import PlayScene, Scene
 
 # True when running inside a web browser through pygbag (WebAssembly).
 IS_WEB = sys.platform == "emscripten"
+TOAST_TIME = 1.2   # seconds a short message ("Sound off") stays up
 FADE_TIME = 0.3   # seconds a new screen takes to fade in from black
 
 
@@ -39,6 +40,7 @@ class Game:
         self.scene: Scene = TitleScene()
         self.fade = FADE_TIME
         self._black = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT))
+        self.toast, self.toast_timer = "", 0.0
         self.running = True
 
     async def run(self) -> None:
@@ -57,13 +59,16 @@ class Game:
             if event.type == pygame.QUIT:
                 self.running = False
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_m:
-                audio.toggle_mute()  # works on every screen
+                self.say("Sound off" if audio.toggle_mute() else "Sound on")  # works on every screen
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11 and not IS_WEB:
                 pygame.display.toggle_fullscreen()
             elif event.type == pygame.KEYDOWN:
                 self._switch(self.scene.handle_key(event.key))
+            elif event.type == pygame.WINDOWFOCUSLOST and isinstance(self.scene, PlayScene):
+                # Alt-tabbing away shouldn't cost anybody a life.
+                self._switch(PauseScene(self.scene, reason="Paused while you were away"))
             else:
-                self.inputs.handle_event(event)  # gamepads plugged in/out
+                self.inputs.handle_event(event)  # the mouse, and gamepads plugged in/out
 
         self.inputs.update()
         self._switch(self.scene.update(dt, self.inputs))
@@ -74,7 +79,17 @@ class Game:
             self.fade -= dt
             self._black.set_alpha(round(255 * max(0.0, self.fade) / FADE_TIME))
             self.screen.blit(self._black, (0, 0))
+        if self.toast_timer > 0:
+            self.toast_timer -= dt
+            box = pygame.Rect(0, 0, 150, 36)
+            box.midtop = (settings.SCREEN_WIDTH // 2, 12)
+            ui.panel(self.screen, box, alpha=220)
+            ui.center(self.screen, art.text(self.toast, 26, ui.TEXT), *box.center)
         pygame.display.flip()
+
+    def say(self, message: str) -> None:
+        """Show a short message on top of whatever is on screen."""
+        self.toast, self.toast_timer = message, TOAST_TIME
 
     def _switch(self, next_scene: Scene | None) -> None:
         if next_scene is None:
@@ -83,3 +98,5 @@ class Game:
         if not isinstance(next_scene, PauseScene) and not isinstance(self.scene, PauseScene):
             self.fade = FADE_TIME
         self.scene = next_scene
+        # The mouse is for menus; during the action the pointer is in the way.
+        pygame.mouse.set_visible(not isinstance(next_scene, PlayScene))

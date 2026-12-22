@@ -23,7 +23,6 @@ until they go back to the title screen.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 import pygame
@@ -31,21 +30,18 @@ import pygame
 from polycule_panic import art, audio, backdrop, save, settings, upgrades, waves
 from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level, unlocked_levels
 from polycule_panic.entities.enemy import draw_heart
-from polycule_panic.entities.pickups import draw_envelope
 from polycule_panic.heroes import HEROES, HeroDef
-from polycule_panic.input import ARROWS_NAMES, ActionState, InputDevice, InputManager, KeyboardDevice, confirmed
+from polycule_panic.hud import PLAYER_COLORS, Hud
+from polycule_panic.input import ARROWS_NAMES, WASD_NAMES, ActionState, InputDevice, InputManager, KeyboardDevice, confirmed
 from polycule_panic.level import load_level
-from polycule_panic.menus import DIM, GameOverScene, Menu, PauseScene, TitleScene
+from polycule_panic.menus import GameOverScene, PauseScene, TitleScene
+from polycule_panic.ui import DIM, DISABLED, HIGHLIGHT, LOVE, PICK, READY, TEXT, Footer, Menu, keycap, wrap
+from polycule_panic.ui import center as _center
 from polycule_panic.world import Bookmark, World
 
 FIRST_LEVEL = LEVELS[0].file
 
-# One colour per player, for name tags and HUD panels.
-PLAYER_COLORS = [(255, 120, 150), (110, 180, 255), (140, 220, 120), (255, 200, 90)]
-
 MEDAL_COLOR = (255, 120, 150)
-# The most impressive one that fits is shown under the combo counter.
-COMBO_WORDS = ((40, "SOULMATES!"), (25, "Head over heels!"), (15, "Lovestruck!"), (8, "Smitten!"), (0, "Flirting"))
 
 
 @dataclass
@@ -79,8 +75,14 @@ class HeroSelectScene(Scene):
 
     Once a level is beaten, anyone can press up/down to start from any
     level reached so far. `level` is where the cursor starts (the level
-    you were on, when you come here from the pause menu).
+    you were on, when you come here from the pause menu). Without it, the
+    cursor starts at the first level you haven't beaten yet.
+
+    The mouse plays along as the first keyboard player: click a hero to
+    join and pick them, then click Start.
     """
+
+    CARD = (214, 298)
 
     def __init__(self, inputs: InputManager, party: list[Player] | None = None, level: str | None = None, endless: bool = False):
         self.inputs = inputs
@@ -88,7 +90,11 @@ class HeroSelectScene(Scene):
         self.slots: list[_Slot] = []
         self.levels = [level_info(waves.LEVEL)] if endless else unlocked_levels(save.progress().cleared)
         files = [info.file for info in self.levels]
-        self.level_index = files.index(level) if level in files else 0
+        new = next((i for i, f in enumerate(files) if not save.progress().cleared.get(f)), 0)
+        self.level_index = files.index(level) if level in files else new
+        self.footer = Footer()
+        self.card_rects = [pygame.Rect(28 + i * 230, 106, *self.CARD) for i in range(len(HEROES))]
+        self.level_rects: dict[int, pygame.Rect] = {}   # step (-1, +1) -> its arrow on screen
         audio.play_music("title")
         for player in party or []:
             device = player.device
@@ -105,14 +111,52 @@ class HeroSelectScene(Scene):
                 return i
         return 0
 
+    def _lock(self, slot: _Slot) -> None:
+        slot.locked = not self._taken(slot.cursor, slot)
+        audio.play("menu_select" if slot.locked else "menu_denied")
+
+    def _actions_for(self, device: InputDevice, inputs: InputManager) -> ActionState:
+        """With one player on the keyboard, the arrow keys and WASD both move
+        their cursor. (Jump on the unused side still adds a second player.)"""
+        actions = inputs.state_for(device)
+        on_keyboard = [s.device for s in self.slots if isinstance(s.device, KeyboardDevice)]
+        if on_keyboard == [device]:
+            other = inputs.wasd if device is inputs.arrows else inputs.arrows
+            extra = inputs.state_for(other).pressed & {"left", "right", "up", "down"}
+            return ActionState(actions.held, actions.pressed | extra, actions.released)
+        return actions
+
+    def _use_mouse(self, inputs: InputManager) -> None:
+        slot = next((s for s in self.slots if isinstance(s.device, KeyboardDevice)), None)
+        self.footer.update(inputs, slot.device if slot else self.slots[0].device if self.slots else inputs.arrows)
+        for step, rect in self.level_rects.items():
+            if inputs.pointer.clicked_on(rect):
+                self._change_level(step)
+        for i, card in enumerate(self.card_rects):
+            if not inputs.pointer.clicked_on(card):
+                continue
+            if slot is None:
+                if len(self.slots) >= settings.MAX_PLAYERS:
+                    return
+                slot = _Slot(inputs.arrows, i)
+                self.slots.append(slot)
+                audio.play("player_join")
+            slot.cursor = i
+            self._lock(slot)
+
+    def _change_level(self, step: int) -> None:
+        self.level_index = (self.level_index + step) % len(self.levels)
+        audio.play("menu_move")
+
     def update(self, dt: float, inputs: InputManager) -> Scene | None:
         self.slots = [s for s in self.slots if s.device.connected]
+        self._use_mouse(inputs)
         had_players = bool(self.slots)
         start = False
         for device in inputs.devices:
             if not device.connected:
                 continue
-            actions = inputs.state_for(device)
+            actions = self._actions_for(device, inputs)
             slot = next((s for s in self.slots if s.device is device), None)
             if slot is None:
                 if confirmed(actions) and len(self.slots) < settings.MAX_PLAYERS:
@@ -120,9 +164,7 @@ class HeroSelectScene(Scene):
                     audio.play("player_join")
                 continue
             if len(self.levels) > 1 and actions.pressed & {"up", "down"}:
-                step = -1 if "up" in actions.pressed else 1
-                self.level_index = (self.level_index + step) % len(self.levels)
-                audio.play("menu_move")
+                self._change_level(-1 if "up" in actions.pressed else 1)
             if not slot.locked:
                 if "left" in actions.pressed:
                     slot.cursor = (slot.cursor - 1) % len(HEROES)
@@ -133,9 +175,8 @@ class HeroSelectScene(Scene):
                 if "back" in actions.pressed:
                     self.slots.remove(slot)
                     audio.play("menu_back")
-                elif confirmed(actions) and not self._taken(slot.cursor, slot):
-                    slot.locked = True
-                    audio.play("menu_select")
+                elif confirmed(actions):
+                    self._lock(slot)
             elif "back" in actions.pressed:
                 slot.locked = False
                 audio.play("menu_back")
@@ -143,7 +184,8 @@ class HeroSelectScene(Scene):
                 start = True
 
         if not had_players and "back" in inputs.any.pressed:
-            return TitleScene()
+            audio.play("menu_back")
+            return TitleScene("Endless Panic" if self.endless else "Play")
         if start and self.slots and all(s.locked for s in self.slots):
             party = [Player(s.device, HEROES[s.cursor]) for s in self.slots]
             return PlayScene(party, self.levels[self.level_index].file)
@@ -151,80 +193,105 @@ class HeroSelectScene(Scene):
 
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill(settings.BG_COLOR)
-        w = settings.SCREEN_WIDTH
-        heading = "Endless Panic: choose your heroes" if self.endless else "Choose your heroes"
-        _center(surface, art.text(heading, 56, settings.TEXT_COLOR), w // 2, 50)
-
-        card_w, gap = 190, 30
-        start_x = (w - (card_w * len(HEROES) + gap * (len(HEROES) - 1))) // 2
-        for i, hero in enumerate(HEROES):
-            card = pygame.Rect(start_x + i * (card_w + gap), 110, card_w, 280)
-            pointing = [n for n, s in enumerate(self.slots) if s.cursor == i]
-            locked_by = next((n for n, s in enumerate(self.slots) if s.cursor == i and s.locked), None)
-            border = PLAYER_COLORS[pointing[0]] if pointing else (80, 80, 90)
-            pygame.draw.rect(surface, (48, 54, 66) if locked_by is None else (62, 58, 76), card, border_radius=10)
-            pygame.draw.rect(surface, border, card, 3, border_radius=10)
-            sprite = art.get_sprite(hero.key, (hero.size[0] * 2, hero.size[1] * 2), hero.color, hero.name[0])
-            _center(surface, sprite, card.centerx, card.top + 70)
-            lines = [
-                (hero.name, 32, settings.TEXT_COLOR),
-                (hero.make_weapon().name, 22, settings.TEXT_COLOR),
-                (f"HP {hero.max_hp}", 20, settings.TEXT_COLOR),
-                (f"Super: {hero.superpower}", 20, (255, 225, 140)),
-            ]
-            for j, (line, size, color) in enumerate(lines):
-                _center(surface, art.text(line, size, color), card.centerx, card.top + 150 + j * 24)
-            for j, line in enumerate(_wrap(hero.superpower_text, 22)):
-                _center(surface, art.text(line, 18, (190, 190, 200)), card.centerx, card.top + 248 + j * 18)
-            # Player tags above the card: "P1", "P2"... filled in once locked.
-            for k, n in enumerate(pointing):
-                tag = pygame.Rect(0, 0, 40, 22)
-                tag.center = (card.centerx + (k - (len(pointing) - 1) / 2) * 44, card.top - 4)
-                color = PLAYER_COLORS[n]
-                if self.slots[n].locked:
-                    pygame.draw.rect(surface, color, tag, border_radius=6)
-                    _center(surface, art.text(f"P{n + 1}", 20, (20, 20, 30)), *tag.center)
-                else:
-                    pygame.draw.rect(surface, (34, 40, 49), tag, border_radius=6)
-                    pygame.draw.rect(surface, color, tag, 2, border_radius=6)
-                    _center(surface, art.text(f"P{n + 1}", 20, color), *tag.center)
-
-        # One status box per player slot along the bottom.
-        box_w = 220
+        _center(surface, art.text("Choose your heroes", 44, TEXT), settings.SCREEN_WIDTH // 2, 28)
+        self._draw_level_choice(surface)
+        for i in range(len(HEROES)):
+            self._draw_card(surface, i)
         for n in range(settings.MAX_PLAYERS):
-            box = pygame.Rect(12 + n * (box_w + 12), 410, box_w, 64)
-            pygame.draw.rect(surface, (44, 48, 58), box, border_radius=8)
-            if n < len(self.slots):
-                slot = self.slots[n]
-                color = PLAYER_COLORS[n]
-                pygame.draw.rect(surface, color, box, 2, border_radius=8)
-                status = f"{HEROES[slot.cursor].name}  READY" if slot.locked else "choosing..."
-                _center(surface, art.text(f"P{n + 1}  {status}", 24, color), box.centerx, box.top + 20)
-                _center(surface, art.text(slot.device.name, 18, DIM), box.centerx, box.top + 44)
-            else:
-                _center(surface, art.text(f"P{n + 1}", 24, (110, 110, 120)), box.centerx, box.top + 20)
-                _center(surface, art.text("Press jump to join", 18, (110, 110, 120)), box.centerx, box.top + 44)
+            self._draw_slot(surface, n)
+        self._draw_prompts(surface)
 
-        if not self.slots:
-            hint = "Press Z (arrows), J (WASD) or A on a gamepad to join"
-        elif all(s.locked for s in self.slots):
-            hint = "Everyone ready! Press jump again or Start to begin"
-        else:
-            hint = "Left/Right to choose, jump to lock in, back to undo"
-        _center(surface, art.text(hint, 24, (230, 230, 240)), w // 2, 500)
+    def _draw_level_choice(self, surface: pygame.Surface) -> None:
+        """Where you are about to go, right under the heading."""
+        x, y = settings.SCREEN_WIDTH // 2, 66
+        progress = save.progress()
+        self.level_rects = {}
         if self.endless:
-            best = save.progress().endless_best
+            best = progress.endless_best
             records = "   ".join(f"{n}P: {best[str(n)]} waves" for n in range(1, 5) if str(n) in best)
-            line = f"Best so far   {records}" if records else "How many waves can you last?"
-            _center(surface, art.text(line, 22, (255, 225, 140)), w // 2, 526)
-        elif len(self.levels) > 1:
-            level = self.levels[self.level_index]
-            line = f"Start at:  < {level.name} >   (up/down)"
-            label = art.text(line, 22, (255, 225, 140))
-            _center(surface, label, w // 2, 526)
-            _draw_medals(surface, w // 2 + label.get_width() // 2 + 26, 524, save.progress().medals.get(level.file, []), 7)
+            line = f"Endless Panic, best so far   {records}" if records else "Endless Panic: how many waves can you last?"
+            _center(surface, art.text(line, 26, HIGHLIGHT), x, y)
+            return
+        level = self.levels[self.level_index]
+        number = next((i for i, info in enumerate(LEVELS, 1) if info.file == level.file), 1)
+        label = art.text(f"Level {number}: {level.name}", 28, HIGHLIGHT)
+        medals_w = 92
+        left = x - (label.get_width() + medals_w) // 2
+        surface.blit(label, label.get_rect(midleft=(left, y)))
+        _draw_medals(surface, left + label.get_width() + 30, y - 2, progress.medals.get(level.file, []), 8)
+        if len(self.levels) > 1:
+            names = self.footer.names
+            for step, name, at in ((-1, names["up"], left - 28), (1, names["down"], left + label.get_width() + medals_w + 28)):
+                cap = keycap(name)
+                self.level_rects[step] = surface.blit(cap, cap.get_rect(center=(at, y))).inflate(16, 12)
+
+    def _draw_card(self, surface: pygame.Surface, i: int) -> None:
+        hero, card = HEROES[i], self.card_rects[i]
+        pointing = [n for n, s in enumerate(self.slots) if s.cursor == i]
+        locked = self._taken(i)
+        pygame.draw.rect(surface, (62, 58, 76) if locked else (48, 54, 66), card, border_radius=10)
+        border = PLAYER_COLORS[pointing[0]] if pointing else (80, 80, 90)
+        pygame.draw.rect(surface, border, card, 4 if pointing else 2, border_radius=10)
+        sprite = art.get_sprite(hero.key, (hero.size[0] * 2, hero.size[1] * 2), hero.color, hero.name[0])
+        _center(surface, sprite, card.centerx, card.top + 60)
+
+        x, y = card.centerx, card.top + 122
+        _center(surface, art.text(hero.name, 32, TEXT), x, y)
+        for k in range(hero.max_hp):
+            draw_heart(surface, (round(x + (k - (hero.max_hp - 1) / 2) * 20), y + 21), 6, LOVE)
+        _center(surface, art.text(hero.make_weapon().name, 24, TEXT), x, y + 46)
+        for j, line in enumerate(wrap(hero.weapon_tip, 20, card.width - 20)):
+            _center(surface, art.text(line, 20, DIM), x, y + 66 + j * 17)
+        _center(surface, art.text(hero.superpower, 24, HIGHLIGHT), x, y + 112)
+        for j, line in enumerate(wrap(hero.superpower_text, 20, card.width - 20)):
+            _center(surface, art.text(line, 20, DIM), x, y + 132 + j * 17)
+
+        # Player tags on the card's edge: "P1", "P2"... filled in once locked.
+        for k, n in enumerate(pointing):
+            tag = pygame.Rect(0, 0, 44, 24)
+            tag.center = (round(card.centerx + (k - (len(pointing) - 1) / 2) * 50), card.top)
+            color = PLAYER_COLORS[n]
+            mine = self.slots[n].locked
+            pygame.draw.rect(surface, color if mine else settings.BG_COLOR, tag, border_radius=6)
+            pygame.draw.rect(surface, color, tag, 2, border_radius=6)
+            _center(surface, art.text(f"P{n + 1}", 22, (20, 20, 30) if mine else color), *tag.center)
+
+    def _draw_slot(self, surface: pygame.Surface, n: int) -> None:
+        """One status box per player, under the cards."""
+        box = pygame.Rect(self.card_rects[n].left, 414, self.CARD[0], 50)
+        pygame.draw.rect(surface, (44, 48, 58), box, border_radius=8)
+        if n >= len(self.slots):
+            _center(surface, art.text(f"P{n + 1}: open", 22, DISABLED), *box.center)
+            return
+        slot, color = self.slots[n], PLAYER_COLORS[n]
+        pygame.draw.rect(surface, color, box, 2, border_radius=8)
+        name = HEROES[slot.cursor].name
+        if slot.locked:
+            status = f"{name}: ready!"
+        elif self._taken(slot.cursor, slot):
+            status = f"{name} is taken"
         else:
-            _center(surface, art.text("Up to 4 players: 2 on the keyboard + gamepads", 18, DIM), w // 2, 526)
+            status = "choosing..."
+        _center(surface, art.text(f"P{n + 1}  {status}", 24, color), box.centerx, box.top + 17)
+        _center(surface, art.text(slot.device.name, 20, DIM), box.centerx, box.top + 37)
+
+    def _draw_prompts(self, surface: pygame.Surface) -> None:
+        """What to press next. Changes as the team gets ready."""
+        x, y = settings.SCREEN_WIDTH // 2, 484
+        waiting = [f"P{n + 1}" for n, s in enumerate(self.slots) if not s.locked]
+        if not self.slots:
+            self.footer.hints = ((("confirm",), "Join"), (("back",), "Back"))
+            _center(surface, art.text("Sharing the keyboard? Z joins with the arrow keys, J joins with WASD. Gamepads join with A.", 22, DIM), x, y)
+        elif waiting:
+            self.footer.hints = ((("left", "right"), "Choose"), (("confirm",), "Pick"), (("back",), "Undo"))
+            if len(self.slots) > len(waiting):
+                _center(surface, art.text(f"Waiting for {' and '.join(waiting)}", 24, HIGHLIGHT), x, y)
+            else:
+                _center(surface, art.text("More players? Z (arrow keys), J (WASD) or A (gamepad) to join", 22, DIM), x, y)
+        else:
+            self.footer.hints = ((("confirm",), "START!"), (("back",), "Undo"))
+            _center(surface, art.text("Everyone is ready!", 28, READY), x, y)
+        self.footer.draw(surface)
 
 
 class PlayScene(Scene):
@@ -251,7 +318,7 @@ class PlayScene(Scene):
         )
         audio.play_music(level_name)  # music is named after the level
         self.intro_timer = self.INTRO_TIME if bookmark is None else 0.0
-        self.shown_boss_hp = 0.0      # the pale part of the boss bar, catching up slowly
+        self.hud = Hud(self)
         self._waves_saved = 0         # endless: how much of this run is in the save already
         self._bosses_paid = 0
         self.banner_timer = 0.0  # shows the boss's name when the fight starts
@@ -259,6 +326,8 @@ class PlayScene(Scene):
         # Alone on the keyboard? Then both keyboard layouts work for you.
         keyboard_players = [p for p in party if isinstance(p.device, KeyboardDevice)]
         self._solo_keyboard = len(keyboard_players) == 1
+        # Which half they are using, for the button prompts.
+        self._keyboard_names = names if names in (ARROWS_NAMES, WASD_NAMES) else ARROWS_NAMES
         self._paused_for: set[int] = set()  # unplugged pads we already paused for
 
     def _actions_for(self, player: Player, inputs: InputManager) -> ActionState:
@@ -270,16 +339,20 @@ class PlayScene(Scene):
     def handle_key(self, key: int) -> Scene | None:
         if key == pygame.K_F1:
             self.world.show_debug = not self.world.show_debug
+        # The other testing keys only work once F1 is on, so that nobody
+        # restarts their level by brushing R while reaching for W, A, S or D.
+        if not self.world.show_debug:
+            return None
         if key == pygame.K_F2:
             # Skip to the next level (handy for testing later levels).
             if self.endless:
                 self.world.waves.skip_wave(self.world)
                 return None
             following = next_level(self.level_name) or LEVELS[0]
-            return PlayScene(self.party, following.file)
+            return self._with_testing_keys(PlayScene(self.party, following.file))
         if len(self.party) == 1:  # debug keys, solo only
             if key == pygame.K_r:
-                return PlayScene(self.party, self.level_name)
+                return self._with_testing_keys(PlayScene(self.party, self.level_name))
             # 1-4: swap hero on the spot (handy for testing all four)
             if pygame.K_1 <= key < pygame.K_1 + len(HEROES):
                 hero_def = HEROES[key - pygame.K_1]
@@ -287,8 +360,22 @@ class PlayScene(Scene):
                 self.party[0] = Player(self.party[0].device, hero_def)
         return None
 
+    @staticmethod
+    def _with_testing_keys(play: PlayScene) -> PlayScene:
+        play.world.show_debug = True
+        return play
+
+    def button_names(self, player: int) -> dict[str, str]:
+        """What this player's buttons are called, for prompts on the HUD."""
+        device = self.party[player].device
+        if device is None or (self._solo_keyboard and isinstance(device, KeyboardDevice)):
+            return self._keyboard_names
+        return device.button_names
+
     def update(self, dt: float, inputs: InputManager) -> Scene | None:
         actions = [self._actions_for(p, inputs) for p in self.party]
+        if isinstance(inputs.last_device, KeyboardDevice):
+            self._keyboard_names = inputs.last_device.button_names
         # Anyone can pause (Esc works even in a gamepad-only game), and the
         # game pauses by itself when a player's gamepad comes unplugged.
         if any("pause" in a.pressed for a in actions) or "pause" in inputs.any.pressed:
@@ -301,10 +388,11 @@ class PlayScene(Scene):
         self.world.update(dt, actions)
         if self.world.boss_fight and not self.was_fighting:
             self.banner_timer = 2.5
+            self.intro_timer = 0.0   # one headline at a time
         self.was_fighting = self.world.boss_fight
         self.banner_timer = max(0.0, self.banner_timer - dt)
         self.intro_timer = max(0.0, self.intro_timer - dt)
-        self._update_boss_bar(dt)
+        self.hud.update(dt)
         if self.endless:
             self._save_endless_run()
             if self.world.game_over:
@@ -315,13 +403,6 @@ class PlayScene(Scene):
         if self.world.won:
             return VictoryScene(self.world, self.info, self.party)
         return None
-
-    def _update_boss_bar(self, dt: float) -> None:
-        """The pale part of the bar waits, then drains, so big hits look big."""
-        hp = self.world.boss.hp if self.world.boss is not None else 0
-        if hp > self.shown_boss_hp:
-            self.shown_boss_hp = hp
-        self.shown_boss_hp += (hp - self.shown_boss_hp) * min(1.0, 3 * dt)
 
     def _save_endless_run(self) -> None:
         """Endless runs are saved as they go, so quitting never loses a record."""
@@ -342,126 +423,7 @@ class PlayScene(Scene):
 
     def draw(self, surface: pygame.Surface) -> None:
         self.world.draw(surface)
-        if len(self.party) > 1:  # "P2" over each head, so players find themselves
-            for n, hero in enumerate(self.world.heroes):
-                if n not in self.world.out:
-                    head = self.world.camera.apply(hero.rect).midtop
-                    _center(surface, art.text(f"P{n + 1}", 18, PLAYER_COLORS[n]), head[0], head[1] - 12)
-        self._draw_hud(surface)
-
-    def _draw_hud(self, surface: pygame.Surface) -> None:
-        world = self.world
-        for n, hero in enumerate(world.heroes):
-            self._draw_player_panel(surface, n, hero, out=n in world.out)
-
-        right, y = settings.SCREEN_WIDTH - 16, 96 if len(world.heroes) == 4 else 12
-        lives = art.text(f"Lives x{world.lives}", 24, (255, 150, 170))
-        surface.blit(lives, lives.get_rect(topright=(right, y)))
-        for i in range(len(world.level.notes)):  # one envelope per stray letter
-            box = pygame.Rect(right - (len(world.level.notes) - i) * 26 + 4, y + 26, 22, 15)
-            if i in world.notes_found:
-                draw_envelope(surface, box)
-            else:
-                pygame.draw.rect(surface, (110, 110, 125), box, 1, border_radius=3)
-        self._draw_combo(surface, right, y + 58)
-        if self.endless:
-            self._draw_wave_count(surface)
-
-        if world.boss is not None and world.boss_fight:
-            self._draw_boss_bar(surface, world.boss)
-
-        help_text = "Pause: Esc / Enter / Start   Mute: M"
-        if world.show_debug:  # the testing keys, only once F1 is on
-            help_text += "   Hitboxes: F1   Next level: F2"
-            if len(self.party) == 1:
-                help_text += "   Swap hero: 1-4   Restart: R"
-        surface.blit(art.text(help_text, 20, (170, 170, 180)), (16, settings.SCREEN_HEIGHT - 24))
-
-        if self.intro_timer > 0:
-            self._draw_level_intro(surface)
-        if self.banner_timer > 0 and world.boss is not None:
-            boss = world.boss
-            _center(surface, art.text(boss.NAME.upper(), 72, boss.BANNER_COLOR), settings.SCREEN_WIDTH // 2, 180)
-            _center(surface, art.text(boss.SUBTITLE, 32, settings.TEXT_COLOR), settings.SCREEN_WIDTH // 2, 230)
-        if world.boss_defeated and world.boss is not None:
-            for i, line in enumerate(world.boss.DEFEAT_LINES):
-                _center(surface, art.text(line, 32, (255, 230, 140)), settings.SCREEN_WIDTH // 2, 200 + i * 36)
-
-    def _draw_level_intro(self, surface: pygame.Surface) -> None:
-        """The level's name and tagline slide in at the start, then fade."""
-        age = self.INTRO_TIME - self.intro_timer
-        slide = round(60 * max(0.0, 1 - age / 0.35) ** 2)
-        alpha = round(255 * min(1.0, self.intro_timer / 0.5))
-        lines = ((self.info.name, 60, (255, 225, 140), 190), (self.info.intro, 28, settings.TEXT_COLOR, 236))
-        for i, (line, size, color, y) in enumerate(lines):
-            image = art.text(line, size, color).copy()
-            image.set_alpha(alpha)
-            _center(surface, image, settings.SCREEN_WIDTH // 2 + (slide if i else -slide), y)
-
-    def _draw_combo(self, surface: pygame.Surface, right: int, y: int) -> None:
-        combo = self.world.combo
-        if combo < 3:
-            return
-        word = next(word for least, word in COMBO_WORDS if combo >= least)
-        color = (255, 225, 140) if combo >= 10 else (230, 220, 235)
-        # The number is a little bigger right after each hit.
-        fresh = self.world.combo_timer > settings.COMBO_TIME - 0.08
-        number = art.text(f"{combo} hits", 38 if fresh else 34, color)
-        surface.blit(number, number.get_rect(topright=(right, y)))
-        label = art.text(word, 22, color)
-        surface.blit(label, label.get_rect(topright=(right, y + 26)))
-        left = round(80 * max(0.0, self.world.combo_timer) / settings.COMBO_TIME)
-        pygame.draw.rect(surface, color, (right - left, y + 44, left, 3))
-
-    def _draw_wave_count(self, surface: pygame.Surface) -> None:
-        director = self.world.waves
-        x = settings.SCREEN_WIDTH // 2
-        if len(self.party) > 2:  # four player panels fill the top
-            y = 104
-        else:
-            y = 26
-        if director.wave:
-            _center(surface, art.text(f"Wave {director.wave}", 34, settings.TEXT_COLOR), x, y)
-        if director.state == "rest" and self.intro_timer <= 0:
-            coming = director.wave + 1
-            boss = coming % waves.BOSS_EVERY == 0
-            _center(surface, art.text("Breathe." if director.wave else "Get ready!", 44, (170, 230, 200)), x, 180)
-            line = f"Wave {coming}: something familiar is coming..." if boss else f"Wave {coming} in {max(1, math.ceil(director.timer))}"
-            _center(surface, art.text(line, 28, settings.TEXT_COLOR), x, 216)
-
-    def _draw_player_panel(self, surface: pygame.Surface, n: int, hero, out: bool) -> None:
-        """Name, health and superpower meter for one player, along the top."""
-        d = hero.hero_def
-        x, y = 16 + n * 236, 10
-        tag_color = PLAYER_COLORS[n] if len(self.party) > 1 else settings.TEXT_COLOR
-        name = f"P{n + 1} {d.name}" if len(self.party) > 1 else f"{d.name}, {d.title}"
-        surface.blit(art.text(name, 24, tag_color if not out else (110, 110, 120)), (x, y))
-        if out:
-            surface.blit(art.text("out of lives", 20, (150, 150, 160)), (x, y + 28))
-            return
-        for i in range(d.max_hp):
-            color = d.color if i < hero.hp else (70, 70, 80)
-            pygame.draw.rect(surface, color, (x + i * 22, y + 28, 18, 18), border_radius=4)
-
-        bar = pygame.Rect(x, y + 54, 96, 10)
-        pygame.draw.rect(surface, (50, 50, 60), bar, border_radius=4)
-        fill = bar.copy()
-        fill.width = round(bar.width * hero.special_meter)
-        ready = hero.special_ready
-        pygame.draw.rect(surface, (255, 225, 120) if ready else (200, 170, 90), fill, border_radius=4)
-        label = "SUPER READY!" if ready else d.superpower
-        surface.blit(art.text(label, 18, (255, 230, 150) if ready else (180, 180, 190)), (bar.right + 8, bar.y - 3))
-
-    def _draw_boss_bar(self, surface: pygame.Surface, boss) -> None:
-        w = 420
-        bar = pygame.Rect((settings.SCREEN_WIDTH - w) // 2, settings.SCREEN_HEIGHT - 70, w, 16)
-        pygame.draw.rect(surface, (40, 40, 50), bar.inflate(6, 6), border_radius=6)
-        fill = bar.copy()
-        fill.width = round(w * max(0.0, min(1.0, self.shown_boss_hp / boss.MAX_HP)))
-        pygame.draw.rect(surface, (240, 230, 220), fill, border_radius=4)
-        fill.width = round(w * max(0, boss.hp) / boss.MAX_HP)
-        pygame.draw.rect(surface, boss.BAR_COLOR, fill, border_radius=4)
-        _center(surface, art.text(boss.NAME, 22, settings.TEXT_COLOR), bar.centerx, bar.top - 14)
+        self.hud.draw(surface)
 
 
 class VictoryScene(Scene):
@@ -481,17 +443,29 @@ class VictoryScene(Scene):
         )
         self.letters_earned = self.report.letters
         save.write()
+        self.go_on = f"Next: {self.next.name}" if self.next is not None else "See the ending"
+        self.menu = Menu([self.go_on, "Upgrades", "Play this level again", "Title screen"])
+        self.footer = Footer(*PICK, (("special",), "Upgrades"))
 
     def update(self, dt: float, inputs: InputManager) -> Scene | None:
         from polycule_panic.upgrade_screen import UpgradeScene
 
         self.wait -= dt
-        if self.wait <= 0 and "special" in inputs.any.pressed:
+        if self.wait > 0:
+            return None
+        self.footer.update(inputs)
+        choice = self.menu.update(inputs.any, inputs.pointer)
+        if "special" in inputs.any.pressed:  # a shortcut
             audio.play("menu_select")
+            choice = "Upgrades"
+        if choice == "Upgrades":
             self.wait = 0.3  # so the press that closes the shop doesn't also continue
             return UpgradeScene(back_to=self)
-        if self.wait <= 0 and confirmed(inputs.any):
-            audio.play("menu_select")
+        if choice == "Play this level again":
+            return PlayScene(self.party, self.info.file)
+        if choice == "Title screen":
+            return TitleScene()
+        if choice == self.go_on:
             if self.next is not None:
                 return PlayScene(self.party, self.next.file)
             from polycule_panic.ending import EndingScene
@@ -499,39 +473,38 @@ class VictoryScene(Scene):
             return EndingScene()
         return None
 
-    def _draw_medal_row(self, surface: pygame.Surface) -> None:
+    def _draw_medal_row(self, surface: pygame.Surface, y: int) -> None:
+        owned = save.progress().medals.get(self.info.file, [])
         for i, (key, (name, how)) in enumerate(upgrades.MEDALS.items()):
-            x = settings.SCREEN_WIDTH // 2 + (i - 1) * 230
+            x = settings.SCREEN_WIDTH // 2 + (i - 1) * 250
             won = key in self.report.medals
-            draw_heart(surface, (x, 270), 18, MEDAL_COLOR if won else (74, 70, 84))
-            title = f"{name}  NEW!" if key in self.report.new_medals else name
-            _center(surface, art.text(title, 26, MEDAL_COLOR if won else DIM), x, 310)
+            draw_heart(surface, (x, y), 18, MEDAL_COLOR if won else (74, 70, 84))
+            title = name
+            if key in self.report.new_medals:
+                title = f"{name}  NEW!"
+            elif not won and key in owned:
+                title = f"{name} (won before)"
+            _center(surface, art.text(title, 26, MEDAL_COLOR if won else DIM), x, y + 38)
             if key == "swift":
                 how = f"under {_clock(self.info.par_time)}"
-            _center(surface, art.text(how, 20, DIM), x, 332)
+            _center(surface, art.text(how, 22, DIM), x, y + 60)
 
     def draw(self, surface: pygame.Surface) -> None:
         theme = self.info.theme
         backdrop.draw(surface, theme.backdrop, theme.background, 0)
         w = settings.SCREEN_WIDTH
-        _center(surface, art.text(self.info.win_line, 56, (255, 230, 140)), w // 2, 80)
-        names = ", ".join(p.hero_def.name for p in self.party)
-        lines = [
-            f"{'Heroes' if len(self.party) > 1 else 'Hero'}: {names}",
-            f"Time: {_clock(self.time)}" + ("   New best!" if self.report.new_best_time else ""),
-            f"Falls: {self.falls}      Best combo: {self.best_combo}",
-        ]
-        for i, line in enumerate(lines):
-            _center(surface, art.text(line, 30, settings.TEXT_COLOR), w // 2, 140 + i * 36)
-        self._draw_medal_row(surface)
+        _center(surface, art.text(self.info.win_line, 56, (255, 230, 140)), w // 2, 58)
+        time = f"Time {_clock(self.time)}" + (" (new best!)" if self.report.new_best_time else "")
+        _center(surface, art.text(f"{time}      Falls {self.falls}      Best combo {self.best_combo}", 28, TEXT), w // 2, 108)
+        self._draw_medal_row(surface, 158)
         letters = f"+{self.letters_earned} love letters  (you have {save.progress().letters})"
-        _center(surface, art.text(letters, 30, (255, 150, 170)), w // 2, 380)
-        _center(surface, art.text("Press superpower (C / L / Y) to spend them on upgrades", 22, (180, 180, 190)), w // 2, 420)
-        if self.next is not None:
-            prompt = f"Press jump: on to {self.next.name}"
-        else:
-            prompt = "You beat every level! Press jump for the ending"
-        _center(surface, art.text(prompt, 24, (180, 180, 190)), w // 2, 470)
+        _center(surface, art.text(letters, 30, LOVE), w // 2, 266)
+        self.menu.draw(surface, w // 2, 324, width=440)
+        if upgrades.can_buy_something():
+            row = self.menu.rects[1]
+            label = art.text("New upgrade available!", 22, READY)
+            surface.blit(label, label.get_rect(midleft=(row.right + 14, row.centery)))
+        self.footer.draw(surface)
 
 
 class EndlessOverScene(Scene):
@@ -545,6 +518,7 @@ class EndlessOverScene(Scene):
         self.time = world.time
         self.record = self.waves > 0 and self.waves >= save.progress().endless_best.get(str(len(party)), 0)
         self.menu = Menu(["One more go", "Change heroes", "Title screen"])
+        self.footer = Footer(*PICK)
         self.wait = 0.8  # ignore button mashing from the fight for a moment
         audio.play("game_over")
         audio.stop_music(fade_ms=1000)
@@ -553,7 +527,8 @@ class EndlessOverScene(Scene):
         self.wait -= dt
         if self.wait > 0:
             return None
-        choice = self.menu.update(inputs.any)
+        self.footer.update(inputs)
+        choice = self.menu.update(inputs.any, inputs.pointer)
         if choice == "One more go":
             return PlayScene(self.party, waves.LEVEL)
         if choice == "Change heroes":
@@ -575,7 +550,8 @@ class EndlessOverScene(Scene):
         if self.bosses:
             earned = self.bosses * upgrades.LETTERS_PER_ENDLESS_BOSS
             _center(surface, art.text(f"+{earned} love letter{'s' if earned != 1 else ''}", 28, (255, 150, 170)), w // 2, 258)
-        self.menu.draw(surface, w // 2, 330)
+        self.menu.draw(surface, w // 2, 330, spacing=46)
+        self.footer.draw(surface)
 
 
 def _clock(seconds: float) -> str:
@@ -586,19 +562,3 @@ def _draw_medals(surface: pygame.Surface, x: int, y: int, won: list[str], size: 
     """Three little hearts, filled in for the medals already won."""
     for i, key in enumerate(upgrades.MEDALS):
         draw_heart(surface, (x + i * (size * 2 + 8), y), size, MEDAL_COLOR if key in won else (80, 80, 92))
-
-
-def _center(surface: pygame.Surface, image: pygame.Surface, x: int, y: int) -> None:
-    surface.blit(image, image.get_rect(center=(x, y)))
-
-
-def _wrap(message: str, width: int) -> list[str]:
-    """Split a sentence into lines of at most `width` characters."""
-    lines, line = [], ""
-    for word in message.split():
-        if line and len(line) + 1 + len(word) > width:
-            lines.append(line)
-            line = word
-        else:
-            line = f"{line} {word}".strip()
-    return lines + [line] if line else lines

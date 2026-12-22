@@ -83,7 +83,12 @@ What works today:
 - Signposts that teach the controls, using the buttons you are holding
 - Out of lives? Continue from the last checkpoint. New checkpoints heal 2
   and bring back teammates who ran out of lives
-- An options screen: volumes, screen shake, full screen (also F11), erase
+- An options screen: volumes, screen shake, full screen (also F11), erase.
+  Options and controls open from the pause menu, too
+- A HUD that reacts: the panel flashes when you are hurt, the last heart
+  throbs, the superpower shows its button when ready, and a little map
+  shows how far it is to the boss
+- The game pauses by itself when its window loses focus
 - A win screen with your time, falls and medals, then on to the next level
 - **Upgrades and saved progress**: beating a level pays out love letters
   (3 the first time, 1 for a replay, +1 if nobody fell). Stray letters, new
@@ -123,9 +128,14 @@ any level reached so far (up/down), so nobody has to replay the garden
 to get back to the finale. "Change heroes" from the pause menu keeps
 the level you were on.
 
-Testing keys: F1 shows collision boxes (and lists the other testing keys
-in the corner), F2 skips to the next level, and in solo play 1 2 3 4
-swaps your hero on the spot and R restarts the level.
+In menus, up/down moves, Enter (or jump) picks and Esc (B on a gamepad)
+goes back. The mouse works in every menu too. The prompts along the bottom
+show the buttons of whatever you used last, and can be clicked.
+
+Testing keys: F1 shows collision boxes and switches the other testing keys
+on (they are listed in the corner): F2 skips to the next level, and in solo
+play 1 2 3 4 swaps your hero on the spot and R restarts the level. Without
+F1 they do nothing, so nobody restarts a level by brushing R.
 
 **Co-op rules.** The team shares a pool of lives (4 per player). A hero
 who goes down with none left is out until the team reaches a new checkpoint;
@@ -168,6 +178,8 @@ polycule_panic/
   scenes.py        hero select (co-op lobby), PlayScene, VictoryScene
   ending.py        the ending, after the final boss
   menus.py         title, options, controls, pause and game over screens
+  ui.py            what every menu shares: colours, lists, button prompts, mouse
+  hud.py           health, lives, combo, level map, boss bar, announcements
   campaign.py      the order of the levels, their names and colours
   waves.py         Endless Panic: which enemies come, and when
   backdrop.py      the shapes behind the levels (or a background PNG)

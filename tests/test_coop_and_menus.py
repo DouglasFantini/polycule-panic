@@ -186,7 +186,7 @@ def test_pause_menu_restart_and_title():
     assert isinstance(restarted, PlayScene) and restarted is not play
 
     d = Driver(PauseScene(play))
-    for _ in range(3):
+    for _ in range(d.scene.menu.options.index("Title screen")):
         d.tap(pygame.K_DOWN)
     assert isinstance(d.tap(pygame.K_z), TitleScene)
 
