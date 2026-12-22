@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from polycule_panic import version
+
 SCRIPT = Path(__file__).resolve().parent.parent / "tools" / "build_web.py"
 spec = importlib.util.spec_from_file_location("build_web", SCRIPT)
 build_web = importlib.util.module_from_spec(spec)
@@ -38,3 +40,18 @@ def test_an_unexpected_page_stops_the_build(tmp_path):
     (tmp_path / "index.html").write_text("something else", encoding="utf-8")
     with pytest.raises(SystemExit):
         build_web.version_archives(tmp_path)
+
+
+def test_the_page_knows_its_version_and_checks_for_a_newer_one(tmp_path):
+    (tmp_path / "index.html").write_text('<html lang="en-us"><script id="site">', encoding="utf-8")
+    build_web.add_version_check(tmp_path, "2026-12-22 (abc1234)")
+    page = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert '"2026-12-22 (abc1234)"' in page and page.endswith('<script id="site">')
+    assert (tmp_path / "version.txt").read_text(encoding="utf-8").strip() == "2026-12-22 (abc1234)"
+
+
+def test_the_game_shows_the_version_it_was_built_as(tmp_path, monkeypatch):
+    monkeypatch.setattr(version, "VERSION_FILE", tmp_path / "version.txt")
+    assert version.label() == "Development version"
+    (tmp_path / "version.txt").write_text(build_web.current_version() + "\n", encoding="utf-8")
+    assert version.label() == f"Version {build_web.current_version()}"

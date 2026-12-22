@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import art, audio, backdrop, options, save, settings, upgrades
+from polycule_panic import art, audio, backdrop, options, save, settings, upgrades, version
 from polycule_panic.campaign import LEVELS
 from polycule_panic.entities.enemy import draw_heart
 from polycule_panic.input import CONFIRM, InputManager, wants_back
@@ -45,6 +45,7 @@ class TitleScene:
             choices.append("Quit")
         self.menu = Menu(choices, self.NOTES, selected)
         self.footer = Footer(*PICK)
+        self.version = version.label()
         self.time = 0.0
         self.quit = False  # Game watches this
         audio.play_music("title")
@@ -96,6 +97,7 @@ class TitleScene:
             surface.blit(label, label.get_rect(midleft=(row.right + 14, row.centery)))
         self.menu.draw_note(surface, w // 2, 486)
         self.footer.draw(surface)
+        surface.blit(art.text(self.version, 18, DIM), (10, 8))
 
 
 class OptionsScene:

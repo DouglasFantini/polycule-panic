@@ -13,9 +13,16 @@ Browsers keep downloaded files for a while (10 minutes on GitHub Pages), so
 right after an update a player could get the new page with the old game in it.
 To avoid that, the page asks for the game as "polycule-panic.tar.gz?v=<hash>":
 a changed game has a new address, which no browser has saved yet.
+
+The page itself can be a saved copy, too. So every build is stamped with a
+version (the commit's date and number, also shown on the title screen), and
+the page starts by asking the website which version is the newest. If that
+is another one, it fetches itself again before the game starts.
 """
 
 import hashlib
+import json
+import os
 import shutil
 import subprocess
 import sys
@@ -26,7 +33,46 @@ APP = ROOT / "build" / "web-src" / "polycule-panic"
 GAME_FILES = ["main.py", "polycule_panic", "levels", "assets"]
 
 
-def stage() -> None:
+# {version} is this build's; version.txt on the website has the newest one's.
+# sessionStorage makes sure we only try once per version, never in a loop.
+CHECK_VERSION = """<script>
+(async () => {
+  const mine = {version};
+  try {
+    const answer = await fetch("version.txt?" + Date.now(), {cache: "no-store"});
+    const newest = answer.ok ? (await answer.text()).trim() : "";
+    if (!newest || newest === mine || sessionStorage.getItem("updated-to") === newest) return;
+    sessionStorage.setItem("updated-to", newest);
+    await fetch(location.href, {cache: "reload"});
+    location.reload();
+  } catch (error) { console.log("Could not check for a newer version:", error); }
+})();
+</script>"""
+
+
+def current_version() -> str:
+    """Date, time and number of the commit being built: "2026-12-22 17:56 UTC (ca4d4bc)"."""
+    command = ["git", "log", "-1", "--date=format-local:%Y-%m-%d %H:%M UTC", "--format=%cd (%h)", "--abbrev=7"]
+    try:
+        return subprocess.run(command, cwd=ROOT, env={**os.environ, "TZ": "UTC"}, check=True,
+                              capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown version"
+
+
+def add_version_check(web: Path, version: str) -> None:
+    """Make the page replace itself when the website has a newer one."""
+    page = web / "index.html"
+    html = page.read_text(encoding="utf-8")
+    start = '<html lang="en-us">'
+    if not html.startswith(start):
+        raise SystemExit("index.html does not start as expected: did pygbag's template change?")
+    script = CHECK_VERSION.replace("{version}", json.dumps(version))
+    page.write_text(start + script + html[len(start):], encoding="utf-8")
+    (web / "version.txt").write_text(version + "\n", encoding="utf-8")
+
+
+def stage(version: str) -> None:
     if APP.exists():
         shutil.rmtree(APP)
     APP.mkdir(parents=True)
@@ -36,6 +82,7 @@ def stage() -> None:
             shutil.copytree(src, APP / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         else:
             shutil.copy2(src, APP / name)
+    (APP / "polycule_panic" / "version.txt").write_text(version + "\n", encoding="utf-8")
 
 
 def version_archives(web: Path) -> None:
@@ -55,7 +102,8 @@ def version_archives(web: Path) -> None:
 
 
 def main() -> None:
-    stage()
+    version = current_version()
+    stage(version)
     serve = "--serve" in sys.argv
     cmd = [sys.executable, "-m", "pygbag", "--title", "Polycule Panic"]
     if not serve:
@@ -65,6 +113,7 @@ def main() -> None:
     subprocess.run(cmd, check=True)
     if not serve:  # the local server builds and serves in one go, and needs no versions
         version_archives(APP / "build" / "web")
+        add_version_check(APP / "build" / "web", version)
     print("Web build:", APP / "build" / "web")
 
 
