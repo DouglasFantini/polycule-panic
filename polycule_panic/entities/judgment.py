@@ -36,6 +36,7 @@ from polycule_panic import art, audio, physics, settings
 from polycule_panic.entities.attacks import Projectile
 from polycule_panic.entities.boss import Boss
 from polycule_panic.entities.enemy import Enemy, Gossip, draw_heart
+from polycule_panic.entities.particles import FloatingText
 from polycule_panic.entities.superpowers import Effect
 
 if TYPE_CHECKING:
@@ -51,8 +52,8 @@ SPOT_LOCK = 0.55     # it stops and flickers: move NOW
 SPOT_GLARE = 0.25    # the glare: anyone alone in the column is hurt
 SPOT_WIDTH = 104
 SPOT_FOLLOW_SPEED = 240.0
-FLUSTERED_TIME = 2.0
-LEDGE_CLEARANCE = 220  # pixels: how close its middle may creep to either end of the arena  # how long the boss stands dazed when the team stands together
+FLUSTERED_TIME = 2.0   # how long the boss stands dazed when the team stands together
+LEDGE_CLEARANCE = 220  # pixels: how close its middle may creep to either end of the arena
 
 
 class OutsideJudgment(Boss):
@@ -356,7 +357,7 @@ class Spotlight(Effect):
             self.lifetime = 0.6  # a moment to see it break
             audio.play("judge_together")
             world.camera.shake(6)
-            world.add_effect(FloatingText("Together!", (self.x, self.floor - 120)))
+            world.add_effect(FloatingText("Together!", (self.x, self.floor - 100), lifetime=1.4))
             self.boss.fluster()
             return
         audio.play("judge_glare")
@@ -398,6 +399,7 @@ class Label(Enemy):
     COLOR = (245, 235, 200)
     MAX_HP = 1
     KNOCKBACK_TAKEN = 0.0
+    DROPS_HEARTS = False
     LIFETIME = 6.0
 
     def __init__(self, space, position, word: str):
@@ -433,25 +435,6 @@ class Label(Enemy):
         _draw_centered(surface, art.text(self.word, 18, (90, 50, 50)), screen.centerx + 4, screen.centery)
         if self.charm_timer > 0:
             draw_heart(surface, camera.apply_point((self.rect.centerx, self.rect.top - 12)), 7)
-
-
-class FloatingText(Effect):
-    """A word that drifts up and fades: "Together!"."""
-
-    def __init__(self, text: str, pos: tuple[float, float], color=(255, 170, 200)):
-        super().__init__(lifetime=1.4)
-        self.text = text
-        self.pos = pygame.Vector2(pos)
-        self.color = color
-
-    def update(self, dt: float, world: World) -> None:
-        super().update(dt, world)
-        self.pos.y -= 40 * dt
-
-    def draw(self, surface: pygame.Surface, camera: Camera) -> None:
-        image = art.text(self.text, 40, self.color)
-        x, y = camera.apply_point(self.pos)
-        _draw_centered(surface, image, x, y)
 
 
 def _draw_centered(surface: pygame.Surface, image: pygame.Surface, x: int, y: int) -> None:

@@ -6,6 +6,7 @@ polycule, fighting their way through relationship dilemmas to find true love.
 The whole story is playable: four levels, four bosses and an ending, solo
 or with up to four players. There is no art yet: every character is a
 coloured box, waiting for the concept artist (see `assets/sprites/`).
+The backgrounds and the music are placeholders made by code, too.
 What works today:
 
 - A title screen, a controls page, pause (Esc / Enter / Start) and a
@@ -20,6 +21,13 @@ What works today:
   hang time at the top of a held jump, and corner correction so you
   slide past ceiling edges instead of bonking. All the numbers are in
   `polycule_panic/settings.py`
+- A **dodge dash** (V / I / LB): a short burst nothing can hurt you during,
+  on the ground or once per jump. Dashing right through an attack fills a
+  little of your meter
+- **Batting shots back**: a sword or hammer swing that meets a rumour, a green
+  eye or an hour-orb returns it to sender (charged arrows sweep them away)
+- **Combos**: hits without a pause (or a bruise) count up, from Flirting to
+  SOULMATES!
 - Each hero's weapon: Wren's bow (hold to charge a piercing arrow),
   Bram's sledgehammer (slow, huge knockback, screen shake), Juniper's
   magic pen (homing glyphs), Rook's sword (fast swings)
@@ -64,9 +72,22 @@ What works today:
   spotlights, more labels, two slams
 - **The ending**: beat Outside Judgment and the story closes on the four
   heroes, together
-- A win screen with your time and falls, then on to the next level
+- **Ghosters** (levels 3 and 4) are almost invisible until they lunge, and
+  **Gatekeepers** (level 4) block every hit from the front: dash through and
+  hit them from behind, or smash the guard with a heavy blow
+- **Endless Panic**: one arena, wave after wave, a story boss every fifth
+  wave. Beating one heals everybody, brings back anyone who is out and adds a
+  life. Records are kept per number of players (`waves.py`)
+- **Stray love letters**, three per level, and three **medals** per level:
+  Steady (nobody fell), Swift (under the par time), Sweet (every letter)
+- Signposts that teach the controls, using the buttons you are holding
+- Out of lives? Continue from the last checkpoint. New checkpoints heal 2
+  and bring back teammates who ran out of lives
+- An options screen: volumes, screen shake, full screen (also F11), erase
+- A win screen with your time, falls and medals, then on to the next level
 - **Upgrades and saved progress**: beating a level pays out love letters
-  (3 the first time, 1 for a replay, +1 if nobody fell). Spend them on the
+  (3 the first time, 1 for a replay, +1 if nobody fell). Stray letters, new
+  medals and Endless Panic bosses pay 1 each. Spend them on the
   Upgrades screen (title menu, or press superpower on the win screen):
   each hero has two weapon tiers and two superpower tiers (the meter fills
   faster, then the power itself gets stronger). Progress saves on its own:
@@ -91,6 +112,7 @@ python -m polycule_panic
 | Jump        | Z / Space         | J               | A              |
 | Attack      | X                 | K               | X / B          |
 | Superpower  | C                 | L               | Y / RB         |
+| Dodge dash  | V                 | I               | LB / RT        |
 | Pause       | Enter / Esc       | Tab / Esc       | Start          |
 | Mute        | M                 | M               |                |
 
@@ -106,7 +128,8 @@ in the corner), F2 skips to the next level, and in solo play 1 2 3 4
 swaps your hero on the spot and R restarts the level.
 
 **Co-op rules.** The team shares a pool of lives (4 per player). A hero
-who goes down with none left is out; when everyone is out, it's game over.
+who goes down with none left is out until the team reaches a new checkpoint;
+when everyone is out, it's game over.
 The camera frames the whole team and nobody can walk off screen, so you
 move together. Anyone stuck off screen for a moment jumps back to a
 teammate, and when the boss gate closes everyone is pulled into the arena.
@@ -144,8 +167,11 @@ polycule_panic/
   game.py          the main loop: input -> update -> draw, 60 times a second
   scenes.py        hero select (co-op lobby), PlayScene, VictoryScene
   ending.py        the ending, after the final boss
-  menus.py         title, controls, pause and game over screens
+  menus.py         title, options, controls, pause and game over screens
   campaign.py      the order of the levels, their names and colours
+  waves.py         Endless Panic: which enemies come, and when
+  backdrop.py      the shapes behind the levels (or a background PNG)
+  options.py       the player's volumes and screen shake
   world.py         everything inside a level, and the order of one frame
   settings.py      every tuning number (gravity, jump feel, colours)
   input.py         keys and gamepads -> actions ("jump", "attack")
@@ -165,6 +191,9 @@ polycule_panic/
     team_moves.py  co-op team moves when heroes fire superpowers together
     attacks.py     Hitbox and Projectile, what weapons create
     enemy.py       Enemy base class, the imp, the gossip, the alarm clock
+    ghoster.py     the ghoster: hides, then lunges
+    gatekeeper.py  the gatekeeper: blocks hits from the front
+    pickups.py     hearts and stray love letters
     boss.py        Boss base class, and Jealousy: a state machine
     scheduling.py  Scheduling, the level 2 boss
     communication.py Miscommunication, the level 3 boss, and its speech bubbles
@@ -172,7 +201,9 @@ polycule_panic/
 levels/            level files: draw levels with letters in a text editor
 assets/sprites/    drop PNGs here to replace the boxes (see its README)
 assets/sounds/     drop .ogg files here to replace the beeps (see its README)
-assets/music/      drop .ogg music tracks here (see its README)
+assets/music/      placeholder tunes, replace them with real .ogg tracks
+assets/backgrounds/ drop PNGs here to replace the shapes behind the levels
+tools/             the web build, and the placeholder music composer
 tests/             gameplay tests that play the game with scripted keys
 ```
 
@@ -239,14 +270,14 @@ ActionState per player and doesn't know what a gamepad is.
 5. Add a fourth boss attack: a new state in `Jealousy.act` and a new
    entry in `attack_cycle`.
 6. Give the gossip a new trick, like diving at you when it's hurt.
-7. Add a third level: draw `levels/<name>.txt`, add a `LevelInfo` to
+7. Give Endless Panic a new monster: write an `Enemy`, then add it to `SHOP`
+   in `waves.py` with a price.
+8. Add a fifth level: draw `levels/<name>.txt`, add a `LevelInfo` to
    `campaign.py`. For a new boss, subclass `Boss`, give it a letter in
    `level.py` and add it to `BOSSES` in `world.py`.
 
 ## Next steps (not built yet)
 
-- Revive a teammate who is out (for example at the next checkpoint)
 - Art from the concept artist, then animation frames
-- Sound and music
-- More levels and bosses (scheduling, communication, outside judgment)
+- Real sound effects and music
 - Packaging for itch.io

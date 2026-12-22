@@ -39,6 +39,12 @@ class Progress:
     cleared: dict[str, int] = field(default_factory=dict)  # level file -> times beaten
     upgrades: dict[str, dict[str, int]] = field(default_factory=dict)  # hero key -> track -> tier
 
+    notes: dict[str, list[int]] = field(default_factory=dict)  # level file -> stray letters found
+    medals: dict[str, list[str]] = field(default_factory=dict)  # level file -> medals won (upgrades.MEDALS)
+    best_times: dict[str, float] = field(default_factory=dict)  # level file -> seconds
+    endless_best: dict[str, int] = field(default_factory=dict)  # number of players -> waves survived
+    options: dict[str, int] = field(default_factory=dict)      # see options.py
+
     def tier(self, hero_key: str, track: str) -> int:
         """How many tiers of an upgrade track this hero has bought (0 = none)."""
         return self.upgrades.get(hero_key, {}).get(track, 0)
@@ -48,7 +54,11 @@ class Progress:
 
     def to_json(self) -> str:
         return json.dumps(
-            {"version": SAVE_VERSION, "letters": self.letters, "cleared": self.cleared, "upgrades": self.upgrades},
+            {
+                "version": SAVE_VERSION, "letters": self.letters, "cleared": self.cleared, "upgrades": self.upgrades,
+                "notes": self.notes, "medals": self.medals, "best_times": self.best_times,
+                "endless_best": self.endless_best, "options": self.options,
+            },
             sort_keys=True,
         )
 
@@ -69,7 +79,21 @@ class Progress:
                 str(hero): {str(t): int(n) for t, n in tracks.items() if isinstance(n, int)}
                 for hero, tracks in upgrades.items() if isinstance(tracks, dict)
             } if isinstance(upgrades, dict) else {},
+            notes=_dict_of_lists(data.get("notes"), int),
+            medals=_dict_of_lists(data.get("medals"), str),
+            best_times=_dict_of(data.get("best_times"), (int, float)),
+            endless_best=_dict_of(data.get("endless_best"), int),
+            options=_dict_of(data.get("options"), int),
         )
+
+
+def _dict_of(value, kind) -> dict:
+    """The entries of `value` that have the right type; {} if it isn't a dict at all."""
+    return {str(k): v for k, v in value.items() if isinstance(v, kind)} if isinstance(value, dict) else {}
+
+
+def _dict_of_lists(value, kind) -> dict:
+    return {k: [x for x in v if isinstance(x, kind)] for k, v in _dict_of(value, list).items()}
 
 
 # --- Where the save lives -----------------------------------------------------
@@ -200,7 +224,7 @@ def write() -> bool:
 
 
 def reset() -> None:
-    """Start over: no letters, no upgrades, nothing cleared."""
+    """Start over: no letters, no upgrades, nothing cleared. Options are kept."""
     global _progress
-    _progress = Progress()
+    _progress = Progress(options=dict(progress().options))
     write()

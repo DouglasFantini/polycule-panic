@@ -33,6 +33,14 @@ CORNER_CORRECTION = 8    # pixels the hero slides around a ceiling corner instea
 HERO_KNOCKBACK = (320.0, -420.0)  # speed the hero is thrown at when hurt (x away, y up)
 HURT_STUN = 0.25         # seconds without steering after being hurt
 
+# --- Dodge dash (all heroes) --------------------------------------------------
+# A short burst in the direction you hold. Nothing can hurt you while it lasts.
+DASH_SPEED = 780.0
+DASH_TIME = 0.17         # seconds: speed x time is about four tiles
+DASH_COOLDOWN = 0.55     # seconds from the start of one dash to the next
+DODGE_REWARD = 0.08      # superpower meter gained for dashing THROUGH an attack
+ATTACK_BUFFER = 0.18     # seconds an attack press is remembered during a swing or cooldown
+
 # --- Game feel: hit-stop and screen shake -------------------------------------
 # Hit-stop freezes the whole world for a few frames when a hit lands, so
 # every hit feels like it connected. The camera keeps shaking meanwhile.
@@ -62,5 +70,8 @@ PLACEHOLDER_SOUNDS = True  # beep for sounds that have no file yet
 
 # --- Lives and co-op --------------------------------------------------------
 MAX_PLAYERS = 4
+CHECKPOINT_HEAL = 2     # health everyone gets back at a new checkpoint
+HEART_DROP_CHANCE = 0.3 # how often a beaten enemy drops a heart (only if someone is hurt)
+COMBO_TIME = 2.5        # seconds between hits before a combo runs out
 LIVES_PER_PLAYER = 4    # the team shares a pool of this many lives per player
 BOSS_HP_PER_EXTRA_HERO = 0.5  # each extra hero adds half the boss's health (4 heroes: x2.5)

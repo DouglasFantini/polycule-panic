@@ -102,7 +102,7 @@ class EndingScene:
             if alpha <= 0:
                 break
             color = GOLD if i == 4 else SOFT
-            image = art.text(line, 28 if i < len(LINES) - 1 else 22, color)
+            image = art.text(line, 28 if i < len(LINES) - 1 else 22, color).copy()
             image.set_alpha(round(255 * min(1.0, alpha)))
             _center(surface, image, w // 2, 40 + i * 42)
 
@@ -111,7 +111,7 @@ class EndingScene:
             _center(surface, art.text("THE END", 48, (255, 140, 170)), w // 2, 318)
             letters = save.progress().letters
             _center(surface, art.text(f"Thank you for playing!   Love letters saved: {letters}", 22, SOFT), w // 2, 356)
-            hint = art.text("Press jump to return to the title", 20, SOFT)
+            hint = art.text("Press jump to return to the title", 20, SOFT).copy()
             hint.set_alpha(round(120 + 135 * pulse))
             _center(surface, hint, w // 2, 520)
 

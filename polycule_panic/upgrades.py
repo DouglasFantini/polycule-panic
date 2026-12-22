@@ -22,7 +22,7 @@ the numbers right under this docstring.
 from __future__ import annotations
 
 import functools
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 from polycule_panic import save
@@ -32,6 +32,9 @@ from polycule_panic.heroes import HeroDef
 LETTERS_FIRST_CLEAR = 3   # beating a level for the first time
 LETTERS_REPLAY = 1        # beating it again
 LETTERS_NO_FALLS = 1      # bonus for a clear without losing a life
+LETTERS_PER_NOTE = 1      # each stray letter in a level, the first time you bring it home
+LETTERS_PER_MEDAL = 1     # each medal, the first time you win it
+LETTERS_PER_ENDLESS_BOSS = 1
 SUPER_FAST_METER = 1.4    # super tier 1: meter fills this much faster
 
 TRACKS = ("weapon", "super")
@@ -156,6 +159,53 @@ def buy(hero_key: str, track: str, progress: save.Progress | None = None) -> boo
     progress.letters -= tier.cost
     progress.set_tier(hero_key, track, progress.tier(hero_key, track) + 1)
     return True
+
+
+# Medals, in the order they are drawn: key -> (name, how to win it).
+MEDALS = {
+    "steady": ("Steady", "nobody fell"),
+    "swift": ("Swift", "beat the par time"),
+    "sweet": ("Sweet", "found every stray letter"),
+}
+
+
+@dataclass
+class ClearReport:
+    """What a level clear paid out, for the win screen."""
+
+    letters: int = 0
+    medals: list[str] = field(default_factory=list)      # won this time
+    new_medals: list[str] = field(default_factory=list)  # won for the first time ever
+    new_best_time: bool = False
+
+
+def record_clear(level_file: str, *, falls: int, time: float, par_time: float,
+                 notes_found: set[int], notes_total: int, progress: save.Progress | None = None) -> ClearReport:
+    """Everything that happens to the save when a level is beaten."""
+    progress = progress or save.progress()
+    report = ClearReport(letters=award_clear(level_file, falls, progress))
+
+    # Stray letters add up over all your visits, so nobody has to find one twice.
+    known = set(progress.notes.get(level_file, []))
+    bonus = LETTERS_PER_NOTE * len(notes_found - known)
+    known |= notes_found
+    progress.notes[level_file] = sorted(known)
+
+    won = {"steady": falls == 0, "swift": time <= par_time, "sweet": notes_total > 0 and len(known) >= notes_total}
+    owned = progress.medals.setdefault(level_file, [])
+    report.medals = [medal for medal in MEDALS if won[medal]]
+    report.new_medals = [medal for medal in report.medals if medal not in owned]
+    owned.extend(report.new_medals)
+    bonus += LETTERS_PER_MEDAL * len(report.new_medals)
+
+    progress.letters += bonus
+    report.letters += bonus
+
+    best = progress.best_times.get(level_file)
+    if best is None or time < best:
+        progress.best_times[level_file] = round(time, 2)
+        report.new_best_time = best is not None
+    return report
 
 
 def award_clear(level_file: str, falls: int, progress: save.Progress | None = None) -> int:

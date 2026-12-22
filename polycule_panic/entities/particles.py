@@ -1,5 +1,9 @@
-"""Little bursts of placeholder squares: dust when you jump and land, a pop
-when an enemy is defeated. Pure decoration, so they never touch physics.
+"""Pure decoration, so nothing in here ever touches physics.
+
+Burst         little placeholder squares: dust when you jump and land, sparks
+              on a hit, a pop when an enemy is defeated
+Afterimage    the fading silhouettes a dashing hero leaves behind
+FloatingText  a word that drifts up and disappears ("Dodged!")
 
 A Burst is an Effect (see superpowers.py), so the world updates and draws
 it with the other effects and removes it when its lifetime runs out.
@@ -13,6 +17,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
+from polycule_panic import art
 from polycule_panic.entities.superpowers import Effect
 
 if TYPE_CHECKING:
@@ -70,3 +75,45 @@ def dust(pos: tuple[float, float], strength: float = 1.0) -> Burst:
 def pop(pos: tuple[float, float], color: tuple[int, int, int]) -> Burst:
     """A defeated enemy bursts into its own colour."""
     return Burst(pos, color, count=14, speed=320, size=7, lifetime=0.5, spread=math.tau)
+
+
+def sparks(pos: tuple[float, float], direction: float, color=(255, 240, 190)) -> Burst:
+    """A spray thrown the way the blow was going (direction -1, 0 or 1)."""
+    if direction == 0:
+        return Burst(pos, color, count=7, speed=260, size=4, lifetime=0.22, spread=math.tau, gravity=False)
+    angle = 0.0 if direction > 0 else math.pi
+    return Burst(pos, color, count=7, speed=380, size=4, lifetime=0.22, angle=angle, spread=1.6, gravity=False)
+
+
+class Afterimage(Effect):
+    """Where a dashing hero was a moment ago."""
+
+    LIFETIME = 0.2
+
+    def __init__(self, hero):
+        super().__init__(self.LIFETIME)
+        self.rect = hero.rect
+        self.image = pygame.Surface(self.rect.size)
+        self.image.fill(hero.hero_def.color)
+
+    def draw(self, surface: pygame.Surface, camera: Camera) -> None:
+        self.image.set_alpha(round(110 * max(0.0, self.lifetime) / self.LIFETIME))
+        surface.blit(self.image, camera.apply(self.rect))
+
+
+class FloatingText(Effect):
+    """A word that drifts up and disappears."""
+
+    def __init__(self, text: str, pos: tuple[float, float], size: int = 40, color=(255, 170, 200), lifetime: float = 1.0):
+        super().__init__(lifetime)
+        self.image = art.text(text, size, color).copy()  # we fade it
+        self.pos = pygame.Vector2(pos)
+
+    def update(self, dt: float, world: World) -> None:
+        super().update(dt, world)
+        self.pos.y -= 40 * dt
+
+    def draw(self, surface: pygame.Surface, camera: Camera) -> None:
+        if self.lifetime < 0.3:
+            self.image.set_alpha(round(255 * max(0.0, self.lifetime) / 0.3))
+        surface.blit(self.image, self.image.get_rect(midbottom=camera.apply_point(self.pos)))

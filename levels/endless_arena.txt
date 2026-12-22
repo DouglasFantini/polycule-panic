@@ -1,0 +1,21 @@
+# Endless Panic: one screen, wave after wave (see polycule_panic/waves.py).
+# Here the enemy letters don't place enemies. They mark where one MAY appear:
+#   E  on the ground       G  in the air         B  where a boss lands
+# The bosses are tall: keep the floor clear under the platforms (they need
+# four free rows) and keep the ledges by the walls no more than two tiles wide.
+X............................X
+X............................X
+X............................X
+X............................X
+X......G......G.....G........X
+X............................X
+X............................X
+X.........E........E.........X
+X.......XXXXX....XXXXX.......X
+XXX........................XXX
+X............................X
+X............................X
+X...E..P......B.........E....X
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
