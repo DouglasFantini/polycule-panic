@@ -8,8 +8,14 @@ pygbag packs every file in the folder it is given, so we first copy only
 what the game needs (no tests, no .git) into build/web-src/polycule-panic.
 The finished web page is index.html + polycule-panic.apk in build/web/:
 upload that folder to GitHub Pages or itch.io.
+
+Browsers keep downloaded files for a while (10 minutes on GitHub Pages), so
+right after an update a player could get the new page with the old game in it.
+To avoid that, the page asks for the game as "polycule-panic.tar.gz?v=<hash>":
+a changed game has a new address, which no browser has saved yet.
 """
 
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -32,6 +38,22 @@ def stage() -> None:
             shutil.copy2(src, APP / name)
 
 
+def version_archives(web: Path) -> None:
+    """Add ?v=<hash of the file> to each game archive that index.html loads.
+
+    The files keep their names, so a page saved before an update still works.
+    """
+    page = web / "index.html"
+    html = page.read_text(encoding="utf-8")
+    for name in ("polycule-panic.tar.gz", "polycule-panic.apk"):
+        old = f'platform.fopen("{name}", "rb")'
+        if html.count(old) != 1:
+            raise SystemExit(f"index.html does not load {name} as expected: did pygbag's template change?")
+        digest = hashlib.sha256((web / name).read_bytes()).hexdigest()[:12]
+        html = html.replace(old, f'platform.fopen("{name}?v={digest}", "rb")')
+    page.write_text(html, encoding="utf-8")
+
+
 def main() -> None:
     stage()
     serve = "--serve" in sys.argv
@@ -41,6 +63,8 @@ def main() -> None:
     cmd.append(str(APP))
     print("Running:", " ".join(cmd))
     subprocess.run(cmd, check=True)
+    if not serve:  # the local server builds and serves in one go, and needs no versions
+        version_archives(APP / "build" / "web")
     print("Web build:", APP / "build" / "web")
 
 
