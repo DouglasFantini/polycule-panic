@@ -257,7 +257,8 @@ def test_winning_a_level_pays_letters_and_saves():
 
 def test_title_menu_opens_the_upgrades_screen():
     d = Driver(TitleScene())
-    d.tap(pygame.K_DOWN)
+    for _ in range(d.scene.menu.options.index("Upgrades")):
+        d.tap(pygame.K_DOWN)
     assert isinstance(d.tap(pygame.K_z), UpgradeScene)
     for _ in range(30):
         d.frame()

@@ -12,6 +12,8 @@ The letters:
     A  alarm clock (hops)    |  boss gate: closes behind you
     B  boss: Jealousy        S  boss: Scheduling
     M  boss: Miscommunication  J  boss: Outside Judgment
+    O  ghoster (hides)       K  gatekeeper (shield)
+    L  stray love letter    T  signpost: its text is in campaign.py
 """
 
 from dataclasses import dataclass, field
@@ -30,6 +32,10 @@ GOSSIP = "G"
 THORNS = "^"
 CHECKPOINT = "C"
 ALARM = "A"
+GHOSTER = "O"
+GATEKEEPER = "K"
+LOVE_NOTE = "L"
+SIGN = "T"
 GATE = "|"
 # Each boss has its own letter. world.py turns the letter into the boss.
 BOSS_LETTERS = ("B", "S", "M", "J")
@@ -48,6 +54,10 @@ class LevelData:
     thorns: list[pygame.Rect] = field(default_factory=list)
     checkpoints: list[pygame.Rect] = field(default_factory=list)
     alarm_spawns: list[tuple[float, float]] = field(default_factory=list)
+    ghoster_spawns: list[tuple[float, float]] = field(default_factory=list)
+    gatekeeper_spawns: list[tuple[float, float]] = field(default_factory=list)
+    notes: list[tuple[float, float]] = field(default_factory=list)   # love letters, left to right
+    signs: list[pygame.Rect] = field(default_factory=list)           # signposts, left to right
     boss_spawn: tuple[float, float] | None = None
     boss_letter: str = "B"
     gates: list[pygame.Rect] = field(default_factory=list)
@@ -81,12 +91,23 @@ def parse_level(text: str) -> LevelData:
                 level.checkpoints.append(pygame.Rect(x, y - 2 * t, t, 3 * t))
             elif char == ALARM:
                 level.alarm_spawns.append(centre)
+            elif char == GHOSTER:
+                level.ghoster_spawns.append(centre)
+            elif char == GATEKEEPER:
+                level.gatekeeper_spawns.append(centre)
+            elif char == LOVE_NOTE:
+                level.notes.append(centre)
+            elif char == SIGN:
+                level.signs.append(pygame.Rect(x, y, t, t))
             elif char in BOSS_LETTERS:
                 level.boss_spawn = centre
                 level.boss_letter = char
             elif char == GATE:
                 level.gates.append(pygame.Rect(x, y, t, t))
         level.solids.extend(_merge_row(row, y))
+    # Left to right, so "the second sign" is the second one you walk past.
+    level.notes.sort()
+    level.signs.sort(key=lambda r: r.x)
     return level
 
 

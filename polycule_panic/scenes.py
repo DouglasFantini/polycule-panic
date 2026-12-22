@@ -4,7 +4,7 @@
                                       |   ^          (after the last level:
                          pause button v   | resume    EndingScene -> TitleScene)
                                    PauseScene
-                  out of lives -> GameOverScene
+                  out of lives -> GameOverScene (story) or EndlessOverScene
 
 Title, controls, pause and game over live in menus.py, the ending in
 ending.py. The level order lives in campaign.py.
@@ -23,22 +23,29 @@ until they go back to the title screen.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import pygame
 
-from polycule_panic import art, audio, save, settings, upgrades
+from polycule_panic import art, audio, backdrop, save, settings, upgrades, waves
 from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level, unlocked_levels
+from polycule_panic.entities.enemy import draw_heart
+from polycule_panic.entities.pickups import draw_envelope
 from polycule_panic.heroes import HEROES, HeroDef
-from polycule_panic.input import ActionState, InputDevice, InputManager, KeyboardDevice, confirmed
+from polycule_panic.input import ARROWS_NAMES, ActionState, InputDevice, InputManager, KeyboardDevice, confirmed
 from polycule_panic.level import load_level
-from polycule_panic.menus import DIM, GameOverScene, PauseScene, TitleScene
-from polycule_panic.world import World
+from polycule_panic.menus import DIM, GameOverScene, Menu, PauseScene, TitleScene
+from polycule_panic.world import Bookmark, World
 
 FIRST_LEVEL = LEVELS[0].file
 
 # One colour per player, for name tags and HUD panels.
 PLAYER_COLORS = [(255, 120, 150), (110, 180, 255), (140, 220, 120), (255, 200, 90)]
+
+MEDAL_COLOR = (255, 120, 150)
+# The most impressive one that fits is shown under the combo counter.
+COMBO_WORDS = ((40, "SOULMATES!"), (25, "Head over heels!"), (15, "Lovestruck!"), (8, "Smitten!"), (0, "Flirting"))
 
 
 @dataclass
@@ -75,10 +82,11 @@ class HeroSelectScene(Scene):
     you were on, when you come here from the pause menu).
     """
 
-    def __init__(self, inputs: InputManager, party: list[Player] | None = None, level: str | None = None):
+    def __init__(self, inputs: InputManager, party: list[Player] | None = None, level: str | None = None, endless: bool = False):
         self.inputs = inputs
+        self.endless = endless   # choosing a team for Endless Panic, not the story
         self.slots: list[_Slot] = []
-        self.levels = unlocked_levels(save.progress().cleared)
+        self.levels = [level_info(waves.LEVEL)] if endless else unlocked_levels(save.progress().cleared)
         files = [info.file for info in self.levels]
         self.level_index = files.index(level) if level in files else 0
         audio.play_music("title")
@@ -144,7 +152,8 @@ class HeroSelectScene(Scene):
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill(settings.BG_COLOR)
         w = settings.SCREEN_WIDTH
-        _center(surface, art.text("Choose your heroes", 56, settings.TEXT_COLOR), w // 2, 50)
+        heading = "Endless Panic: choose your heroes" if self.endless else "Choose your heroes"
+        _center(surface, art.text(heading, 56, settings.TEXT_COLOR), w // 2, 50)
 
         card_w, gap = 190, 30
         start_x = (w - (card_w * len(HEROES) + gap * (len(HEROES) - 1))) // 2
@@ -203,24 +212,48 @@ class HeroSelectScene(Scene):
         else:
             hint = "Left/Right to choose, jump to lock in, back to undo"
         _center(surface, art.text(hint, 24, (230, 230, 240)), w // 2, 500)
-        if len(self.levels) > 1:
+        if self.endless:
+            best = save.progress().endless_best
+            records = "   ".join(f"{n}P: {best[str(n)]} waves" for n in range(1, 5) if str(n) in best)
+            line = f"Best so far   {records}" if records else "How many waves can you last?"
+            _center(surface, art.text(line, 22, (255, 225, 140)), w // 2, 526)
+        elif len(self.levels) > 1:
             level = self.levels[self.level_index]
             line = f"Start at:  < {level.name} >   (up/down)"
-            _center(surface, art.text(line, 22, (255, 225, 140)), w // 2, 526)
+            label = art.text(line, 22, (255, 225, 140))
+            _center(surface, label, w // 2, 526)
+            _draw_medals(surface, w // 2 + label.get_width() // 2 + 26, 524, save.progress().medals.get(level.file, []), 7)
         else:
             _center(surface, art.text("Up to 4 players: 2 on the keyboard + gamepads", 18, DIM), w // 2, 526)
 
 
 class PlayScene(Scene):
-    def __init__(self, party: list[Player] | HeroDef, level_name: str = FIRST_LEVEL):
+    INTRO_TIME = 2.8   # seconds the level's name shows at the start
+
+    def __init__(self, party: list[Player] | HeroDef, level_name: str = FIRST_LEVEL, bookmark: Bookmark | None = None):
         if isinstance(party, HeroDef):  # one hero, whole keyboard
             party = [Player(None, party)]
         self.party = party
         self.level_name = level_name
         self.info = level_info(level_name)
         # Each hero goes in with the upgrades bought for them (upgrades.py).
-        self.world = World(load_level(level_name), [upgrades.apply(p.hero_def) for p in party], self.info.theme)
+        self.endless = level_name == waves.LEVEL
+        device = party[0].device
+        names = device.button_names if device is not None else ARROWS_NAMES
+        self.world = World(
+            load_level(level_name),
+            [upgrades.apply(p.hero_def) for p in party],
+            self.info.theme,
+            signs=tuple(sign.format(**names) for sign in self.info.signs),
+            owned_notes=set(save.progress().notes.get(level_name, [])),
+            waves=waves.WaveDirector() if self.endless else None,
+            bookmark=bookmark,
+        )
         audio.play_music(level_name)  # music is named after the level
+        self.intro_timer = self.INTRO_TIME if bookmark is None else 0.0
+        self.shown_boss_hp = 0.0      # the pale part of the boss bar, catching up slowly
+        self._waves_saved = 0         # endless: how much of this run is in the save already
+        self._bosses_paid = 0
         self.banner_timer = 0.0  # shows the boss's name when the fight starts
         self.was_fighting = False
         # Alone on the keyboard? Then both keyboard layouts work for you.
@@ -239,6 +272,9 @@ class PlayScene(Scene):
             self.world.show_debug = not self.world.show_debug
         if key == pygame.K_F2:
             # Skip to the next level (handy for testing later levels).
+            if self.endless:
+                self.world.waves.skip_wave(self.world)
+                return None
             following = next_level(self.level_name) or LEVELS[0]
             return PlayScene(self.party, following.file)
         if len(self.party) == 1:  # debug keys, solo only
@@ -267,11 +303,42 @@ class PlayScene(Scene):
             self.banner_timer = 2.5
         self.was_fighting = self.world.boss_fight
         self.banner_timer = max(0.0, self.banner_timer - dt)
+        self.intro_timer = max(0.0, self.intro_timer - dt)
+        self._update_boss_bar(dt)
+        if self.endless:
+            self._save_endless_run()
+            if self.world.game_over:
+                return EndlessOverScene(self.world, self.party)
         if self.world.game_over:
-            return GameOverScene(self.party, self.level_name, self.world.falls)
+            bookmark = self.world.bookmark() if self.world.reached_checkpoints else None
+            return GameOverScene(self.party, self.level_name, self.world.falls, bookmark)
         if self.world.won:
             return VictoryScene(self.world, self.info, self.party)
         return None
+
+    def _update_boss_bar(self, dt: float) -> None:
+        """The pale part of the bar waits, then drains, so big hits look big."""
+        hp = self.world.boss.hp if self.world.boss is not None else 0
+        if hp > self.shown_boss_hp:
+            self.shown_boss_hp = hp
+        self.shown_boss_hp += (hp - self.shown_boss_hp) * min(1.0, 3 * dt)
+
+    def _save_endless_run(self) -> None:
+        """Endless runs are saved as they go, so quitting never loses a record."""
+        director, progress = self.world.waves, save.progress()
+        changed = False
+        while self._bosses_paid < director.bosses_beaten:
+            self._bosses_paid += 1
+            progress.letters += upgrades.LETTERS_PER_ENDLESS_BOSS
+            changed = True
+        players = str(len(self.party))
+        if director.waves_survived > self._waves_saved:
+            self._waves_saved = director.waves_survived
+            if self._waves_saved > progress.endless_best.get(players, 0):
+                progress.endless_best[players] = self._waves_saved
+                changed = True
+        if changed:
+            save.write()
 
     def draw(self, surface: pygame.Surface) -> None:
         self.world.draw(surface)
@@ -287,8 +354,18 @@ class PlayScene(Scene):
         for n, hero in enumerate(world.heroes):
             self._draw_player_panel(surface, n, hero, out=n in world.out)
 
+        right, y = settings.SCREEN_WIDTH - 16, 96 if len(world.heroes) == 4 else 12
         lives = art.text(f"Lives x{world.lives}", 24, (255, 150, 170))
-        surface.blit(lives, lives.get_rect(topright=(settings.SCREEN_WIDTH - 16, 96 if len(world.heroes) == 4 else 12)))
+        surface.blit(lives, lives.get_rect(topright=(right, y)))
+        for i in range(len(world.level.notes)):  # one envelope per stray letter
+            box = pygame.Rect(right - (len(world.level.notes) - i) * 26 + 4, y + 26, 22, 15)
+            if i in world.notes_found:
+                draw_envelope(surface, box)
+            else:
+                pygame.draw.rect(surface, (110, 110, 125), box, 1, border_radius=3)
+        self._draw_combo(surface, right, y + 58)
+        if self.endless:
+            self._draw_wave_count(surface)
 
         if world.boss is not None and world.boss_fight:
             self._draw_boss_bar(surface, world.boss)
@@ -300,6 +377,8 @@ class PlayScene(Scene):
                 help_text += "   Swap hero: 1-4   Restart: R"
         surface.blit(art.text(help_text, 20, (170, 170, 180)), (16, settings.SCREEN_HEIGHT - 24))
 
+        if self.intro_timer > 0:
+            self._draw_level_intro(surface)
         if self.banner_timer > 0 and world.boss is not None:
             boss = world.boss
             _center(surface, art.text(boss.NAME.upper(), 72, boss.BANNER_COLOR), settings.SCREEN_WIDTH // 2, 180)
@@ -307,6 +386,48 @@ class PlayScene(Scene):
         if world.boss_defeated and world.boss is not None:
             for i, line in enumerate(world.boss.DEFEAT_LINES):
                 _center(surface, art.text(line, 32, (255, 230, 140)), settings.SCREEN_WIDTH // 2, 200 + i * 36)
+
+    def _draw_level_intro(self, surface: pygame.Surface) -> None:
+        """The level's name and tagline slide in at the start, then fade."""
+        age = self.INTRO_TIME - self.intro_timer
+        slide = round(60 * max(0.0, 1 - age / 0.35) ** 2)
+        alpha = round(255 * min(1.0, self.intro_timer / 0.5))
+        lines = ((self.info.name, 60, (255, 225, 140), 190), (self.info.intro, 28, settings.TEXT_COLOR, 236))
+        for i, (line, size, color, y) in enumerate(lines):
+            image = art.text(line, size, color).copy()
+            image.set_alpha(alpha)
+            _center(surface, image, settings.SCREEN_WIDTH // 2 + (slide if i else -slide), y)
+
+    def _draw_combo(self, surface: pygame.Surface, right: int, y: int) -> None:
+        combo = self.world.combo
+        if combo < 3:
+            return
+        word = next(word for least, word in COMBO_WORDS if combo >= least)
+        color = (255, 225, 140) if combo >= 10 else (230, 220, 235)
+        # The number is a little bigger right after each hit.
+        fresh = self.world.combo_timer > settings.COMBO_TIME - 0.08
+        number = art.text(f"{combo} hits", 38 if fresh else 34, color)
+        surface.blit(number, number.get_rect(topright=(right, y)))
+        label = art.text(word, 22, color)
+        surface.blit(label, label.get_rect(topright=(right, y + 26)))
+        left = round(80 * max(0.0, self.world.combo_timer) / settings.COMBO_TIME)
+        pygame.draw.rect(surface, color, (right - left, y + 44, left, 3))
+
+    def _draw_wave_count(self, surface: pygame.Surface) -> None:
+        director = self.world.waves
+        x = settings.SCREEN_WIDTH // 2
+        if len(self.party) > 2:  # four player panels fill the top
+            y = 104
+        else:
+            y = 26
+        if director.wave:
+            _center(surface, art.text(f"Wave {director.wave}", 34, settings.TEXT_COLOR), x, y)
+        if director.state == "rest" and self.intro_timer <= 0:
+            coming = director.wave + 1
+            boss = coming % waves.BOSS_EVERY == 0
+            _center(surface, art.text("Breathe." if director.wave else "Get ready!", 44, (170, 230, 200)), x, 180)
+            line = f"Wave {coming}: something familiar is coming..." if boss else f"Wave {coming} in {max(1, math.ceil(director.timer))}"
+            _center(surface, art.text(line, 28, settings.TEXT_COLOR), x, 216)
 
     def _draw_player_panel(self, surface: pygame.Surface, n: int, hero, out: bool) -> None:
         """Name, health and superpower meter for one player, along the top."""
@@ -336,6 +457,8 @@ class PlayScene(Scene):
         bar = pygame.Rect((settings.SCREEN_WIDTH - w) // 2, settings.SCREEN_HEIGHT - 70, w, 16)
         pygame.draw.rect(surface, (40, 40, 50), bar.inflate(6, 6), border_radius=6)
         fill = bar.copy()
+        fill.width = round(w * max(0.0, min(1.0, self.shown_boss_hp / boss.MAX_HP)))
+        pygame.draw.rect(surface, (240, 230, 220), fill, border_radius=4)
         fill.width = round(w * max(0, boss.hp) / boss.MAX_HP)
         pygame.draw.rect(surface, boss.BAR_COLOR, fill, border_radius=4)
         _center(surface, art.text(boss.NAME, 22, settings.TEXT_COLOR), bar.centerx, bar.top - 14)
@@ -350,8 +473,13 @@ class VictoryScene(Scene):
         self.falls = world.falls
         self.wait = 0.8  # ignore button mashing from the fight for a moment
         audio.play_music("victory")
-        # Pay out love letters for the clear and save right away.
-        self.letters_earned = upgrades.award_clear(info.file, self.falls)
+        self.best_combo = world.best_combo
+        # Pay out love letters and medals for the clear, and save right away.
+        self.report = upgrades.record_clear(
+            info.file, falls=self.falls, time=self.time, par_time=info.par_time,
+            notes_found=world.notes_found, notes_total=len(world.level.notes),
+        )
+        self.letters_earned = self.report.letters
         save.write()
 
     def update(self, dt: float, inputs: InputManager) -> Scene | None:
@@ -371,19 +499,31 @@ class VictoryScene(Scene):
             return EndingScene()
         return None
 
+    def _draw_medal_row(self, surface: pygame.Surface) -> None:
+        for i, (key, (name, how)) in enumerate(upgrades.MEDALS.items()):
+            x = settings.SCREEN_WIDTH // 2 + (i - 1) * 230
+            won = key in self.report.medals
+            draw_heart(surface, (x, 270), 18, MEDAL_COLOR if won else (74, 70, 84))
+            title = f"{name}  NEW!" if key in self.report.new_medals else name
+            _center(surface, art.text(title, 26, MEDAL_COLOR if won else DIM), x, 310)
+            if key == "swift":
+                how = f"under {_clock(self.info.par_time)}"
+            _center(surface, art.text(how, 20, DIM), x, 332)
+
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill(self.info.theme.background)
+        theme = self.info.theme
+        backdrop.draw(surface, theme.backdrop, theme.background, 0)
         w = settings.SCREEN_WIDTH
-        _center(surface, art.text(self.info.win_line, 56, (255, 230, 140)), w // 2, 150)
-        minutes, seconds = divmod(int(self.time), 60)
+        _center(surface, art.text(self.info.win_line, 56, (255, 230, 140)), w // 2, 80)
         names = ", ".join(p.hero_def.name for p in self.party)
         lines = [
             f"{'Heroes' if len(self.party) > 1 else 'Hero'}: {names}",
-            f"Time: {minutes}:{seconds:02d}",
-            f"Falls: {self.falls}",
+            f"Time: {_clock(self.time)}" + ("   New best!" if self.report.new_best_time else ""),
+            f"Falls: {self.falls}      Best combo: {self.best_combo}",
         ]
         for i, line in enumerate(lines):
-            _center(surface, art.text(line, 32, settings.TEXT_COLOR), w // 2, 250 + i * 40)
+            _center(surface, art.text(line, 30, settings.TEXT_COLOR), w // 2, 140 + i * 36)
+        self._draw_medal_row(surface)
         letters = f"+{self.letters_earned} love letters  (you have {save.progress().letters})"
         _center(surface, art.text(letters, 30, (255, 150, 170)), w // 2, 380)
         _center(surface, art.text("Press superpower (C / L / Y) to spend them on upgrades", 22, (180, 180, 190)), w // 2, 420)
@@ -392,6 +532,60 @@ class VictoryScene(Scene):
         else:
             prompt = "You beat every level! Press jump for the ending"
         _center(surface, art.text(prompt, 24, (180, 180, 190)), w // 2, 470)
+
+
+class EndlessOverScene(Scene):
+    """The end of an Endless Panic run: how far you got, and one more go?"""
+
+    def __init__(self, world: World, party: list[Player]):
+        self.party = party
+        self.waves = world.waves.waves_survived
+        self.bosses = world.waves.bosses_beaten
+        self.best_combo = world.best_combo
+        self.time = world.time
+        self.record = self.waves > 0 and self.waves >= save.progress().endless_best.get(str(len(party)), 0)
+        self.menu = Menu(["One more go", "Change heroes", "Title screen"])
+        self.wait = 0.8  # ignore button mashing from the fight for a moment
+        audio.play("game_over")
+        audio.stop_music(fade_ms=1000)
+
+    def update(self, dt: float, inputs: InputManager) -> Scene | None:
+        self.wait -= dt
+        if self.wait > 0:
+            return None
+        choice = self.menu.update(inputs.any)
+        if choice == "One more go":
+            return PlayScene(self.party, waves.LEVEL)
+        if choice == "Change heroes":
+            return HeroSelectScene(inputs, self.party, endless=True)
+        if choice == "Title screen":
+            return TitleScene()
+        return None
+
+    def draw(self, surface: pygame.Surface) -> None:
+        theme = level_info(waves.LEVEL).theme
+        backdrop.draw(surface, theme.backdrop, theme.background, 0)
+        w = settings.SCREEN_WIDTH
+        _center(surface, art.text(f"{self.waves} wave{'s' if self.waves != 1 else ''} survived", 72, (255, 225, 140)), w // 2, 110)
+        best = save.progress().endless_best.get(str(len(self.party)), 0)
+        line = "That's your best run yet!" if self.record else f"Your best with {len(self.party)}: {best}"
+        _center(surface, art.text(line, 30, (255, 150, 170)), w // 2, 170)
+        stats = f"Time: {_clock(self.time)}     Bosses beaten: {self.bosses}     Best combo: {self.best_combo}"
+        _center(surface, art.text(stats, 28, settings.TEXT_COLOR), w // 2, 220)
+        if self.bosses:
+            earned = self.bosses * upgrades.LETTERS_PER_ENDLESS_BOSS
+            _center(surface, art.text(f"+{earned} love letter{'s' if earned != 1 else ''}", 28, (255, 150, 170)), w // 2, 258)
+        self.menu.draw(surface, w // 2, 330)
+
+
+def _clock(seconds: float) -> str:
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
+
+
+def _draw_medals(surface: pygame.Surface, x: int, y: int, won: list[str], size: int) -> None:
+    """Three little hearts, filled in for the medals already won."""
+    for i, key in enumerate(upgrades.MEDALS):
+        draw_heart(surface, (x + i * (size * 2 + 8), y), size, MEDAL_COLOR if key in won else (80, 80, 92))
 
 
 def _center(surface: pygame.Surface, image: pygame.Surface, x: int, y: int) -> None:

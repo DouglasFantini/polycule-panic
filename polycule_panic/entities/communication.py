@@ -325,6 +325,7 @@ class SpeechBubble(Enemy):
     SPEED = 75.0
     LIFETIME = 7.0
     KNOCKBACK_TAKEN = 0.0
+    DROPS_HEARTS = False
 
     def __init__(self, space: pymunk.Space, position, boss: Miscommunication, line: str):
         super().__init__(space, position)

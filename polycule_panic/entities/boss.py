@@ -49,6 +49,7 @@ class Boss(Enemy):
     DEFEAT_LINES: tuple[str, ...] = ()
     MUSIC = "boss_jealousy"          # its fight music, see audio.py
     CONTACT_DAMAGE = 1
+    DROPS_HEARTS = False
     CHARM_RESIST = 0.4    # charmed for 40% as long as a small enemy
     MASS = 10.0
     INTRO_TIME = 1.6
@@ -261,6 +262,7 @@ class Jealousy(Boss):
                     pos=pygame.Vector2(r.centerx + self.direction * 30, r.top + 30),
                     vel=aim.rotate(angle),
                     damage=1,
+                    deflectable=True,
                     size=(16, 16),
                     color=(120, 255, 140),
                     lifetime=3.0,

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import audio
+from polycule_panic import audio, settings
 from polycule_panic.entities.attacks import Hitbox, Projectile
 
 if TYPE_CHECKING:
@@ -31,6 +31,18 @@ class Weapon:
     name = "Weapon"
     move_multiplier = 1.0
     damage_bonus = 0   # extra damage per shot, from upgrades (see upgrades.py)
+    _buffer = 0.0      # seconds left in which an early attack press still counts
+
+    def _wants_attack(self, dt: float, actions: ActionState) -> bool:
+        """True if attack was pressed now, or a moment ago while we were busy.
+
+        The same trick as the jump buffer: pressing a little early is not a
+        mistake, so the next attack comes out as soon as it can.
+        """
+        self._buffer = max(0.0, self._buffer - dt)
+        if "attack" in actions.pressed:
+            self._buffer = settings.ATTACK_BUFFER
+        return self._buffer > 0
 
     def update(self, dt: float, hero: Hero, actions: ActionState, world: World) -> None:
         raise NotImplementedError
@@ -45,6 +57,9 @@ class MeleeWeapon(Weapon):
     windup:   the hero raises the weapon; nothing hurts yet (telegraph)
     active:   the hitbox exists and can hit enemies
     recovery: the swing finishes; you can't attack again until it ends
+
+    While active, the swing also bats enemy shots back where they came from
+    (World._deflect_shots).
 
     Tweaking these three numbers is most of what makes a sword feel fast
     and a hammer feel heavy.
@@ -86,8 +101,10 @@ class MeleeWeapon(Weapon):
         return 1.0 if self.phase == "ready" else self.slowdown
 
     def update(self, dt: float, hero: Hero, actions: ActionState, world: World) -> None:
+        wants_attack = self._wants_attack(dt, actions)
         if self.phase == "ready":
-            if "attack" in actions.pressed:
+            if wants_attack:
+                self._buffer = 0.0
                 self.phase, self.timer = "windup", self.windup
             return
 
@@ -135,7 +152,22 @@ class MeleeWeapon(Weapon):
             tip = (r.centerx - 10 * hero.facing, r.top - 14)
             pygame.draw.line(surface, self.color, camera.apply_point(r.center), camera.apply_point(tip), 5)
         elif self.phase == "active" and self.hitbox is not None:
-            pygame.draw.ellipse(surface, self.color, camera.apply(self.hitbox.rect), 4)
+            _draw_swing(surface, camera.apply(self.hitbox.rect), hero.facing, 1 - self.timer / self.active, self.color)
+
+
+def _draw_swing(surface: pygame.Surface, rect: pygame.Rect, facing: int, progress: float, color) -> None:
+    """A crescent that sweeps from overhead down to the floor, following `progress` (0..1)."""
+    centre = pygame.Vector2(rect.left if facing > 0 else rect.right, rect.centery)
+    end = -80 + 160 * min(1.0, progress + 0.35)   # degrees; 0 is straight ahead
+    outer, inner = [], []
+    for i in range(9):
+        t = i / 8
+        angle = -80 + (end + 80) * t
+        x, y = pygame.Vector2(1, 0).rotate(angle)
+        tip = pygame.Vector2(x * rect.width * facing, y * rect.height / 2)
+        outer.append(centre + tip)
+        inner.append(centre + tip * (1 - 0.45 * t))   # thin at the start, thick at the blade
+    pygame.draw.polygon(surface, color, outer + inner[::-1])
 
 
 class Bow(Weapon):
@@ -160,7 +192,8 @@ class Bow(Weapon):
 
     def update(self, dt: float, hero: Hero, actions: ActionState, world: World) -> None:
         self.cooldown = max(0.0, self.cooldown - dt)
-        if "attack" in actions.pressed and self.cooldown == 0:
+        if self._wants_attack(dt, actions) and self.cooldown == 0 and not self.charging:
+            self._buffer = 0.0
             self.charging, self.charge = True, 0.0
         if self.charging:
             was_charged = self.fully_charged
@@ -198,7 +231,7 @@ class Bow(Weapon):
 
 
 class MagicPen(Weapon):
-    """Writes a glyph that drifts toward the nearest enemy."""
+    """Writes a glyph that drifts toward the nearest enemy. Hold to keep writing."""
 
     name = "Magic pen"
     COOLDOWN = 0.35
@@ -208,7 +241,8 @@ class MagicPen(Weapon):
 
     def update(self, dt: float, hero: Hero, actions: ActionState, world: World) -> None:
         self.cooldown = max(0.0, self.cooldown - dt)
-        if "attack" in actions.pressed and self.cooldown == 0:
+        if (self._wants_attack(dt, actions) or "attack" in actions.held) and self.cooldown == 0:
+            self._buffer = 0.0
             audio.play("pen_glyph")
             r = hero.rect
             world.add_projectile(

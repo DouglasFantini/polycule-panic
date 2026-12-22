@@ -13,6 +13,9 @@ next run, with no code change.
 | `imp.png`     | Jealous imp (enemy)   | 26 x 30           |
 | `gossip.png`  | Gossip (flying enemy) | 30 x 22           |
 | `alarm.png`   | Alarm clock (enemy)   | 26 x 26           |
+| `ghoster.png` | Ghoster (enemy, drawn see-through while it hides) | 30 x 34 |
+| `gatekeeper.png` | Gatekeeper (enemy; the game draws its shield) | 34 x 48 |
+| `love_note.png` | Stray love letter (pickup) | 30 x 26 |
 | `speech_bubble.png` | Miscommunication's speech bubble | 64 x 34 |
 | `label.png`   | Outside Judgment's thrown label | width varies x 24 (the word is drawn by the game only without a sprite) |
 | `jealousy.png`| Jealousy (boss 1)     | 88 x 112          |

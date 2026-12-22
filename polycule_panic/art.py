@@ -8,7 +8,7 @@ Until then, every entity is drawn as a coloured box with its initial.
 Sprites are drawn facing RIGHT; the game flips them for facing left.
 """
 
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 
 import pygame
@@ -21,8 +21,13 @@ def _font(size: int) -> pygame.font.Font:
     return pygame.font.Font(None, size)
 
 
+@lru_cache(maxsize=512)
 def text(message: str, size: int, color: tuple[int, int, int]) -> pygame.Surface:
-    """Render a line of text with pygame's built-in font."""
+    """Render a line of text with pygame's built-in font.
+
+    Most text is the same frame after frame, so finished lines are kept and
+    reused. To change one (say, fade it with set_alpha), .copy() it first.
+    """
     return _font(size).render(message, True, color)
 
 

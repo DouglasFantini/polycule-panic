@@ -10,6 +10,8 @@ Platformer feel comes from a few small tricks, all in update():
   past it instead of bonking your head.
 - Squash and stretch: the box stretches when it jumps and squashes when
   it lands. Only the drawing changes, never the collision box.
+- Dodge dash: a short burst nothing can hurt you during. One per jump
+  while in the air, and dashing right THROUGH an attack earns some meter.
 - We set horizontal speed directly (with quick acceleration) instead of
   pushing with forces, so the controls feel tight, not slippery.
 """
@@ -54,6 +56,11 @@ class Hero:
         self.invulnerable_timer = 0.0
         self.hurt_timer = 0.0    # briefly lose control after being hit
         self.special_meter = 0.0  # 0..1, superpower is ready at 1
+        self.dash_timer = 0.0    # > 0 while dashing
+        self.dash_cooldown = 0.0
+        self.dash_direction = 1
+        self.air_dash_ready = True   # refilled by touching the ground
+        self.dodged_this_dash = False
 
     # --- Handy read-only views -------------------------------------------
     @property
@@ -76,10 +83,17 @@ class Hero:
     def special_ready(self) -> bool:
         return self.special_meter >= 1.0
 
+    @property
+    def dashing(self) -> bool:
+        return self.dash_timer > 0
+
     def gain_special(self, damage_dealt: int) -> None:
         """Called by the world whenever one of our attacks hurts an enemy."""
+        self._add_meter(damage_dealt * SPECIAL_PER_DAMAGE * self.hero_def.special_gain)
+
+    def _add_meter(self, amount: float) -> None:
         was_ready = self.special_ready
-        self.special_meter = min(1.0, self.special_meter + damage_dealt * SPECIAL_PER_DAMAGE * self.hero_def.special_gain)
+        self.special_meter = min(1.0, self.special_meter + amount)
         if self.special_ready and not was_ready:
             audio.play("special_ready")
 
@@ -93,8 +107,12 @@ class Hero:
             self.hurt_timer -= dt  # knocked back: no steering for a moment
         else:
             self._move_horizontally(dt, actions)
+            self._start_dash(actions, world)
             self._jump(actions, world)
-        self._apex_hang(dt, actions)
+        if self.dashing:
+            self._dash(dt, world)
+        else:
+            self._apex_hang(dt, actions)
         self._correct_corners(dt, world)
         self.fall_speed = max(0.0, self.body.velocity.y)
         self.squash += (0.0 - self.squash) * min(1.0, 14 * dt)  # spring back to normal shape
@@ -108,6 +126,7 @@ class Hero:
         self.on_ground = physics.is_on_ground(self.body)
         if self.on_ground:
             self.coyote_timer = settings.COYOTE_TIME
+            self.air_dash_ready = True
         else:
             self.coyote_timer = max(0.0, self.coyote_timer - dt)
 
@@ -120,6 +139,7 @@ class Hero:
             self.jump_held_since_press = False
 
         self.invulnerable_timer = max(0.0, self.invulnerable_timer - dt)
+        self.dash_cooldown = max(0.0, self.dash_cooldown - dt)
 
     def _move_horizontally(self, dt: float, actions: ActionState) -> None:
         direction = actions.move_x
@@ -138,6 +158,47 @@ class Hero:
         vy = min(vy, settings.MAX_FALL_SPEED)
         self.body.velocity = (vx, vy)
 
+    def _start_dash(self, actions: ActionState, world: World) -> None:
+        if "dash" not in actions.pressed or self.dash_cooldown > 0:
+            return
+        if not self.on_ground:
+            if not self.air_dash_ready:
+                return
+            self.air_dash_ready = False
+        self.dash_direction = actions.move_x or self.facing
+        self.facing = self.dash_direction
+        self.dash_timer = settings.DASH_TIME
+        self.dash_cooldown = settings.DASH_COOLDOWN
+        self.dodged_this_dash = False
+        self.squash = 0.3  # low and long
+        audio.play("dash")
+        world.add_effect(particles.dust(self.rect.midbottom, 0.8))
+
+    def _dash(self, dt: float, world: World) -> None:
+        """Fly flat and fast; at the end, drop back to running speed."""
+        self.dash_timer -= dt
+        speed = settings.DASH_SPEED if self.dashing else self.hero_def.run_speed
+        # A dash is so fast that pymunk would let us squeeze INTO a wall, and
+        # out the other side. So look ahead, and stop right at the wall.
+        r = self.rect
+        reach = r.width // 2 + round(speed * dt) + 1
+        left = r.centerx if self.dash_direction > 0 else r.centerx - reach
+        ahead = pygame.Rect(left, r.top + 4, reach, r.height - 8)  # a bit shorter: ignore the floor
+        if ahead.collidelist(world.solid_rects()) != -1:
+            self.dash_timer = 0.0
+            speed = 0.0
+        self.body.velocity = (self.dash_direction * speed, 0)
+        world.add_effect(particles.Afterimage(self))
+
+    def dodge(self, world: World) -> None:
+        """The world calls this when an attack passes through a dashing hero."""
+        if self.dodged_this_dash:
+            return
+        self.dodged_this_dash = True
+        self._add_meter(settings.DODGE_REWARD)
+        audio.play("dodge")
+        world.add_effect(particles.FloatingText("Dodged!", self.rect.midtop, 24, (170, 230, 255)))
+
     def _jump(self, actions: ActionState, world: World) -> None:
         vx, vy = self.body.velocity
         if self.jump_buffer_timer > 0 and self.coyote_timer > 0:
@@ -148,6 +209,7 @@ class Hero:
                 vy *= settings.JUMP_CUT
             self.jump_buffer_timer = 0.0
             self.coyote_timer = 0.0
+            self.dash_timer = 0.0  # jumping out of a dash cuts it short
             audio.play("jump")
             self.squash = -0.3  # stretch upward
             world.add_effect(particles.dust(self.rect.midbottom, 0.5))
@@ -201,7 +263,7 @@ class Hero:
     # --- Getting hurt ------------------------------------------------------
     def take_hit(self, damage: int, from_x: float) -> bool:
         """Lose health and get knocked away. Returns False if invulnerable."""
-        if self.invulnerable_timer > 0 or self.is_dead:
+        if self.invulnerable_timer > 0 or self.dashing or self.is_dead:
             return False
         self.hp -= damage
         self.invulnerable_timer = settings.HURT_INVULNERABILITY

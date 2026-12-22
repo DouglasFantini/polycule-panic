@@ -1,4 +1,4 @@
-"""Menu screens: title, controls, pause and game over.
+"""Menu screens: title, options, controls, pause and game over.
 
 All placeholder UI: plain text and boxes until the real art arrives.
 
@@ -15,16 +15,18 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import art, audio, save, settings
+from polycule_panic import art, audio, backdrop, options, save, settings
 from polycule_panic.campaign import LEVELS
 from polycule_panic.input import CONFIRM, ActionState, InputManager, confirmed
 
 if TYPE_CHECKING:
     from polycule_panic.scenes import Player, PlayScene, Scene
+    from polycule_panic.world import Bookmark
 
 IS_WEB = sys.platform == "emscripten"
 DIM = (180, 180, 190)
 HIGHLIGHT = (255, 225, 140)
+TITLE_BACKGROUND = (44, 30, 52)
 
 
 class Menu:
@@ -59,10 +61,10 @@ class TitleScene:
     """The first screen."""
 
     def __init__(self) -> None:
-        options = ["Play", "Upgrades", "Controls"]
+        choices = ["Play", "Endless Panic", "Upgrades", "Options", "Controls"]
         if not IS_WEB:  # a browser tab can't quit itself
-            options.append("Quit")
-        self.menu = Menu(options)
+            choices.append("Quit")
+        self.menu = Menu(choices)
         self.time = 0.0
         self.quit = False  # Game watches this
         audio.play_music("title")
@@ -77,6 +79,10 @@ class TitleScene:
         choice = self.menu.update(inputs.any)
         if choice == "Play" or (choice is None and "pause" in inputs.any.pressed and "back" not in inputs.any.pressed):
             return HeroSelectScene(inputs)
+        if choice == "Endless Panic":
+            return HeroSelectScene(inputs, endless=True)
+        if choice == "Options":
+            return OptionsScene()
         if choice == "Upgrades":
             from polycule_panic.upgrade_screen import UpgradeScene
 
@@ -88,20 +94,89 @@ class TitleScene:
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill(settings.BG_COLOR)
+        backdrop.draw(surface, "hearts", TITLE_BACKGROUND, self.time * 60)
         w = settings.SCREEN_WIDTH
         # A gentle bob so the title screen doesn't look frozen.
         bob = round(6 * math.sin(self.time * 2))
-        center(surface, art.text(settings.TITLE, 96, (255, 140, 170)), w // 2, 150 + bob)
-        center(surface, art.text("Four adventurers. One heart-shaped quest.", 30, DIM), w // 2, 220)
+        center(surface, art.text(settings.TITLE, 96, (90, 40, 70)), w // 2 + 4, 112 + bob)
+        center(surface, art.text(settings.TITLE, 96, (255, 140, 170)), w // 2, 108 + bob)
+        center(surface, art.text("Four adventurers. One heart-shaped quest.", 30, DIM), w // 2, 172)
         cleared = sum(1 for info in LEVELS if save.progress().cleared.get(info.file))
         if cleared:
             done = cleared == len(LEVELS)
             line = "Story complete! <3" if done else f"Levels cleared: {cleared} / {len(LEVELS)}"
-            center(surface, art.text(line, 24, (255, 150, 170)), w // 2, 252)
-        self.menu.draw(surface, w // 2, 310)
+            center(surface, art.text(line, 24, (255, 150, 170)), w // 2, 202)
+        self.menu.draw(surface, w // 2, 250, spacing=42)
         hint = "Up/Down to choose   Z, Space or gamepad A to pick"
-        center(surface, art.text(hint, 22, DIM), w // 2, 500)
+        center(surface, art.text(hint, 22, DIM), w // 2, 514)
+
+
+class OptionsScene:
+    """Volumes and screen shake (left/right), full screen, and erasing the save."""
+
+    SLIDERS = {"Sound effects": "sfx", "Music": "music", "Screen shake": "shake"}
+
+    def __init__(self) -> None:
+        rows = [*self.SLIDERS]
+        if not IS_WEB:
+            rows.append("Full screen")
+        self.menu = Menu([*rows, "Erase progress", "Back"])
+        self.sure = False      # "Erase progress" has to be picked twice
+        self.message = ""
+
+    def handle_key(self, key: int) -> Scene | None:
+        return None
+
+    def update(self, dt: float, inputs: InputManager) -> Scene | None:
+        actions = inputs.any
+        if actions.pressed & {"back", "pause"}:
+            return self._leave()
+        before = self.menu.selected
+        row = self.menu.options[before]
+        step = ("right" in actions.pressed) - ("left" in actions.pressed)
+        if row in self.SLIDERS and step:
+            options.change(self.SLIDERS[row], step)
+            audio.play("menu_move")
+        choice = self.menu.update(actions)
+        if self.menu.selected != before:
+            self.sure, self.message = False, ""
+        if choice == "Back":
+            return self._leave()
+        if choice == "Full screen":
+            pygame.display.toggle_fullscreen()
+        if choice == "Erase progress":
+            if self.sure:
+                save.reset()
+                self.message = "Done. A fresh start."
+            else:
+                self.message = "Letters, upgrades, medals and levels will be gone. Pick again to erase."
+            self.sure = not self.sure
+        return None
+
+    def _leave(self) -> Scene:
+        save.write()
+        audio.play("menu_back")
+        return TitleScene()
+
+    def draw(self, surface: pygame.Surface) -> None:
+        surface.fill(settings.BG_COLOR)
+        w = settings.SCREEN_WIDTH
+        center(surface, art.text("Options", 64, settings.TEXT_COLOR), w // 2, 70)
+        for i, row in enumerate(self.menu.options):
+            y = 150 + i * 50
+            color = HIGHLIGHT if i == self.menu.selected else settings.TEXT_COLOR
+            if row not in self.SLIDERS:
+                center(surface, art.text(row, 36, color), w // 2, y)
+                continue
+            label = art.text(row, 36, color)
+            surface.blit(label, label.get_rect(midright=(w // 2 - 30, y)))
+            value = options.get(self.SLIDERS[row])
+            for n in range(options.STEPS):
+                box = pygame.Rect(w // 2 + 10 + n * 24, y - 11, 18, 22)
+                pygame.draw.rect(surface, color if n < value else (70, 74, 86), box, border_radius=4)
+        center(surface, art.text(self.message, 24, (255, 150, 170)), w // 2, 462)
+        hint = "Up/Down to choose   Left/Right to change   Jump to pick   Back to leave"
+        center(surface, art.text(hint, 22, DIM), w // 2, 508)
 
 
 class ControlsScene:
@@ -111,6 +186,7 @@ class ControlsScene:
         ("Jump", "Z / Space", "J", "A"),
         ("Attack", "X", "K", "X / B"),
         ("Superpower", "C", "L", "Y / RB"),
+        ("Dodge dash", "V", "I", "LB / RT"),
         ("Pause", "Enter / Esc", "Tab / Esc", "Start"),
         ("Mute", "M", "M", ""),
     ]
@@ -126,19 +202,20 @@ class ControlsScene:
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill(settings.BG_COLOR)
         w = settings.SCREEN_WIDTH
-        center(surface, art.text("Controls", 64, settings.TEXT_COLOR), w // 2, 70)
+        center(surface, art.text("Controls", 64, settings.TEXT_COLOR), w // 2, 62)
         columns = [130, 330, 540, 760]
         for row, line in enumerate(self.LINES):
             color = HIGHLIGHT if row == 0 else settings.TEXT_COLOR
             for col, cell in enumerate(line):
-                center(surface, art.text(cell, 28, DIM if col == 0 else color), columns[col], 150 + row * 40)
+                center(surface, art.text(cell, 28, DIM if col == 0 else color), columns[col], 124 + row * 34)
         notes = [
             "Up to 4 players: two can share the keyboard, plus one per gamepad.",
             "Playing alone on the keyboard? Both layouts work for you.",
+            "Dash through danger. Swing at shots to bat them back.",
             "Testing keys: F1 shows hitboxes, F2 skips a level. Solo: 1-4 swaps hero, R restarts.",
         ]
         for i, note in enumerate(notes):
-            center(surface, art.text(note, 24, DIM), w // 2, 425 + i * 28)
+            center(surface, art.text(note, 24, DIM), w // 2, 402 + i * 26)
         center(surface, art.text("Press any button to go back", 22, DIM), w // 2, 515)
 
 
@@ -166,7 +243,7 @@ class PauseScene:
         if choice == "Restart level":
             return PlayScene(self.play.party, self.play.level_name)
         if choice == "Change heroes":
-            return HeroSelectScene(inputs, self.play.party, self.play.level_name)
+            return HeroSelectScene(inputs, self.play.party, self.play.level_name, endless=self.play.endless)
         if choice == "Title screen":
             return TitleScene()
         return None
@@ -184,13 +261,20 @@ class PauseScene:
 
 
 class GameOverScene:
-    def __init__(self, party: list[Player], level_name: str, falls: int):
+    """Out of lives. With a bookmark (a checkpoint was reached), the team can
+    carry on from there instead of starting the level over."""
+
+    def __init__(self, party: list[Player], level_name: str, falls: int, bookmark: Bookmark | None = None):
+        self.bookmark = bookmark
         self.party = party
         self.level_name = level_name
         self.falls = falls
         audio.play("game_over")
         audio.stop_music(fade_ms=1000)
-        self.menu = Menu(["Try again", "Change heroes", "Title screen"])
+        choices = ["Try again", "Change heroes", "Title screen"]
+        if bookmark is not None:
+            choices.insert(0, "Continue from checkpoint")
+        self.menu = Menu(choices)
         self.wait = 0.8  # ignore button mashing from the fight for a moment
 
     def handle_key(self, key: int) -> Scene | None:
@@ -203,6 +287,8 @@ class GameOverScene:
         if self.wait > 0:
             return None
         choice = self.menu.update(inputs.any)
+        if choice == "Continue from checkpoint":
+            return PlayScene(self.party, self.level_name, bookmark=self.bookmark)
         if choice == "Try again":
             return PlayScene(self.party, self.level_name)
         if choice == "Change heroes":

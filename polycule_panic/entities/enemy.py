@@ -5,6 +5,8 @@ Imp         a jealous imp that patrols back and forth on the ground
 Gossip      a flying whisper that follows you and spits rumours
 Alarm       a little alarm clock that rattles, then hops at you
             (the Clockwork Calendar)
+Two more have a file of their own: entities/ghoster.py (hides, then lunges)
+and entities/gatekeeper.py (blocks hits from the front).
 
 The boss (entities/boss.py) is an Enemy too, so attacks, superpowers and
 the world treat all of them the same way.
@@ -39,6 +41,8 @@ class Enemy:
     STUN_TIME = 0.35             # after a hit it flies back instead of acting
     CHARM_RESIST = 1.0           # the boss shrugs off charms faster (0.4)
     MASS = 1.0
+    hunting = False              # Endless Panic: comes for you, ledges or not
+    DROPS_HEARTS = True          # may leave a heart behind when beaten
     KNOCKBACK_TAKEN = 1.0        # <1 for enemies that barely budge when hit
 
     def __init__(self, space: pymunk.Space, position: tuple[float, float]):
@@ -92,6 +96,17 @@ class Enemy:
     def act(self, dt: float, world: World) -> None:
         """What this enemy does when it is free to move. Override me."""
 
+    def ledge_ahead(self) -> bool:
+        """Cast a short ray down just in front of our feet. No ground = ledge."""
+        r = self.rect
+        x = r.centerx + self.direction * (r.width / 2 + 4)
+        hit = self.space.segment_query_first((x, r.bottom - 2), (x, r.bottom + 12), 0, WORLD_ONLY)
+        return hit is None
+
+    def blocks(self, damage: int, knockback: tuple[float, float]) -> bool:
+        """True if this hit bounces off (the gatekeeper's shield). Override me."""
+        return False
+
     def take_hit(self, damage: int, knockback: tuple[float, float]) -> None:
         if not self.targetable:
             return
@@ -127,7 +142,11 @@ class Enemy:
 
 
 class Imp(Enemy):
-    """Simple "patrol" AI: walk until a wall or a ledge, then turn around."""
+    """Simple "patrol" AI: walk until a wall or a ledge, then turn around.
+
+    With hunting = True (Endless Panic) it isn't afraid of ledges: it walks
+    toward the nearest hero and hops down from platforms to get there.
+    """
 
     SPRITE = "imp"
     SIZE = (26, 30)
@@ -137,16 +156,13 @@ class Imp(Enemy):
     def act(self, dt: float, world: World) -> None:
         if physics.is_on_ground(self.body):
             wall = physics.touching_wall(self.body)
-            if wall == self.direction or self._ledge_ahead():
+            if self.hunting:
+                dx = world.nearest_hero(self.position).position.x - self.position.x
+                if abs(dx) > 60:  # a dead zone, so it doesn't jitter under you
+                    self.direction = 1 if dx > 0 else -1
+            elif wall == self.direction or self.ledge_ahead():
                 self.direction *= -1
             self.body.velocity = (self.direction * self.SPEED, self.body.velocity.y)
-
-    def _ledge_ahead(self) -> bool:
-        """Cast a short ray down just in front of our feet. No ground = ledge."""
-        r = self.rect
-        x = r.centerx + self.direction * (r.width / 2 + 4)
-        hit = self.space.segment_query_first((x, r.bottom - 2), (x, r.bottom + 12), 0, WORLD_ONLY)
-        return hit is None
 
 
 def _no_gravity(body: pymunk.Body, gravity, damping: float, dt: float) -> None:
@@ -206,6 +222,7 @@ class Gossip(Enemy):
                     size=(14, 14),
                     color=(200, 240, 140),
                     lifetime=2.5,
+                    deflectable=True,
                 )
             )
 

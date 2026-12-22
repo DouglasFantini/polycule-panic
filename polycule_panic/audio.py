@@ -55,6 +55,11 @@ SOUNDS: dict[str, str] = {
     "hurt": "a hero takes a hit",
     "hero_down": "a hero falls in a pit or runs out of health",
     "special_ready": "the superpower meter just filled up",
+    "dash": "a hero does a dodge dash",
+    "dodge": "a dash goes right through an attack",
+    "revive": "a hero who was out of lives comes back",
+    "heart_pickup": "a hero picks up a heart",
+    "note_found": "a stray love letter is found",
     # Weapons
     "sword_swing": "Rook's sword swing",
     "hammer_swing": "Bram's sledgehammer coming down",
@@ -62,6 +67,7 @@ SOUNDS: dict[str, str] = {
     "bow_shot": "Wren looses a quick arrow",
     "bow_shot_charged": "Wren looses a charged, piercing arrow",
     "pen_glyph": "Juniper writes a glyph",
+    "deflect": "a swing bats an enemy shot back",
     # Superpowers
     "charming_gaze": "Wren's superpower",
     "white_flood": "Bram's superpower",
@@ -74,6 +80,10 @@ SOUNDS: dict[str, str] = {
     "enemy_hit": "an enemy is hurt",
     "enemy_defeat": "an enemy is beaten",
     "gossip_spit": "a gossip spits a rumour",
+    "block": "a hit bounces off a gatekeeper's shield",
+    "guard_break": "a gatekeeper's guard is smashed",
+    "ghost_appear": "a ghoster fades in, about to lunge",
+    "wave_start": "a new wave begins in Endless Panic",
     # Boss
     "gate_slam": "the arena gate closes behind the hero",
     "boss_roar": "the boss wakes up",
@@ -113,7 +123,7 @@ SOUNDS: dict[str, str] = {
 }
 
 MUSIC: dict[str, str] = {
-    "title": "hero select screen",
+    "title": "title and hero select screens",
     "garden_of_thorns": "the first level",
     "clockwork_calendar": "the second level",
     "crossed_wires": "the third level",
@@ -122,6 +132,7 @@ MUSIC: dict[str, str] = {
     "boss_scheduling": "the Scheduling boss fight",
     "boss_miscommunication": "the Miscommunication boss fight",
     "boss_outside_judgment": "the Outside Judgment boss fight (the finale)",
+    "endless_arena": "Endless Panic, between bosses",
     "victory": "the win screen",
     "ending": "the ending, after the final boss",
 }
@@ -213,6 +224,12 @@ def toggle_mute() -> bool:
         if _muted:
             pygame.mixer.stop()
     return _muted
+
+
+def refresh_volume() -> None:
+    """The music volume setting changed: use it for the track that is playing."""
+    if _mixer_ready() and not _muted:
+        pygame.mixer.music.set_volume(settings.MUSIC_VOLUME)
 
 
 def is_muted() -> bool:
@@ -307,6 +324,16 @@ PLACEHOLDERS: dict[str, list[tuple[str, float, float, float]]] = {
     "judge_together": [("triangle", 523, 523, 0.08), ("triangle", 659, 659, 0.08), ("triangle", 784, 784, 0.08), ("triangle", 1046, 1046, 0.25)],
     "judge_label": [("saw", 500, 300, 0.08)],
     "judge_gavel": [("square", 120, 60, 0.08), ("noise", 500, 60, 0.35)],
+    "dash": [("noise", 1500, 5000, 0.09)],
+    "dodge": [("sine", 1200, 1900, 0.09)],
+    "revive": [("triangle", 392, 392, 0.08), ("triangle", 523, 523, 0.08), ("triangle", 784, 784, 0.2)],
+    "heart_pickup": [("triangle", 880, 880, 0.05), ("triangle", 1175, 1175, 0.09)],
+    "note_found": [("triangle", 784, 784, 0.07), ("triangle", 988, 988, 0.07), ("triangle", 1175, 1175, 0.07), ("triangle", 1568, 1568, 0.22)],
+    "deflect": [("square", 1500, 2300, 0.05), ("triangle", 2300, 2300, 0.08)],
+    "block": [("square", 700, 620, 0.04), ("noise", 3000, 1500, 0.04)],
+    "guard_break": [("noise", 2500, 300, 0.2), ("square", 300, 120, 0.12)],
+    "ghost_appear": [("sine", 300, 700, 0.3)],
+    "wave_start": [("square", 440, 440, 0.07), ("rest", 0, 0, 0.03), ("square", 440, 440, 0.07), ("square", 660, 660, 0.14)],
     "checkpoint": [("triangle", 784, 784, 0.08), ("triangle", 1046, 1046, 0.16)],
     "menu_move": [("square", 660, 660, 0.03)],
     "menu_select": [("square", 660, 660, 0.05), ("square", 990, 990, 0.08)],

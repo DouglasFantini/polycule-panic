@@ -52,6 +52,16 @@ beep on the next run. No code change needed.
 | `judge_together.ogg` | heroes stand together in the spotlight and it shatters |
 | `judge_label.ogg` | Outside Judgment throws a label |
 | `judge_gavel.ogg` | Outside Judgment slams its gavel (a shockwave) |
+| `dash.ogg` | a hero does a dodge dash |
+| `dodge.ogg` | a dash goes right through an attack |
+| `revive.ogg` | a hero who was out of lives comes back |
+| `heart_pickup.ogg` | a hero picks up a heart |
+| `note_found.ogg` | a stray love letter is found |
+| `deflect.ogg` | a swing bats an enemy shot back |
+| `block.ogg` | a hit bounces off a gatekeeper's shield |
+| `guard_break.ogg` | a gatekeeper's guard is smashed |
+| `ghost_appear.ogg` | a ghoster fades in, about to lunge |
+| `wave_start.ogg` | a new wave begins in Endless Panic |
 | `checkpoint.ogg` | a checkpoint flag is reached |
 | `menu_move.ogg` | moving between choices in a menu |
 | `menu_select.ogg` | confirming a choice in a menu |

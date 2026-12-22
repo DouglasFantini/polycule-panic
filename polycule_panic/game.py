@@ -11,13 +11,14 @@ import sys
 
 import pygame
 
-from polycule_panic import audio, settings
+from polycule_panic import audio, options, settings
 from polycule_panic.input import InputManager
-from polycule_panic.menus import TitleScene
+from polycule_panic.menus import PauseScene, TitleScene
 from polycule_panic.scenes import Scene
 
 # True when running inside a web browser through pygbag (WebAssembly).
 IS_WEB = sys.platform == "emscripten"
+FADE_TIME = 0.3   # seconds a new screen takes to fade in from black
 
 
 class Game:
@@ -34,7 +35,10 @@ class Game:
         self.screen = pygame.display.set_mode((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), flags)
         self.clock = pygame.time.Clock()
         self.inputs = InputManager()  # keyboard halves + every gamepad
+        options.apply()  # the volumes and screen shake this player chose
         self.scene: Scene = TitleScene()
+        self.fade = FADE_TIME
+        self._black = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT))
         self.running = True
 
     async def run(self) -> None:
@@ -54,6 +58,8 @@ class Game:
                 self.running = False
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_m:
                 audio.toggle_mute()  # works on every screen
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11 and not IS_WEB:
+                pygame.display.toggle_fullscreen()
             elif event.type == pygame.KEYDOWN:
                 self._switch(self.scene.handle_key(event.key))
             else:
@@ -64,8 +70,16 @@ class Game:
         if getattr(self.scene, "quit", False):  # "Quit" on the title screen
             self.running = False
         self.scene.draw(self.screen)
+        if self.fade > 0:
+            self.fade -= dt
+            self._black.set_alpha(round(255 * max(0.0, self.fade) / FADE_TIME))
+            self.screen.blit(self._black, (0, 0))
         pygame.display.flip()
 
     def _switch(self, next_scene: Scene | None) -> None:
-        if next_scene is not None:
-            self.scene = next_scene
+        if next_scene is None:
+            return
+        # Pausing and unpausing should be instant, everything else fades in.
+        if not isinstance(next_scene, PauseScene) and not isinstance(self.scene, PauseScene):
+            self.fade = FADE_TIME
+        self.scene = next_scene

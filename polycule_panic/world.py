@@ -24,25 +24,38 @@ saved and replayed on the first frame after it, so no jump gets lost.
 
 from __future__ import annotations
 
+import random
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
 import pygame
 
-from polycule_panic import art, audio, physics, settings
+from polycule_panic import art, audio, backdrop, physics, settings
 from polycule_panic.camera import Camera
 from polycule_panic.campaign import Theme
 from polycule_panic.entities.attacks import Hitbox, Projectile
 from polycule_panic.entities.boss import Boss, Jealousy
 from polycule_panic.entities.communication import Miscommunication
 from polycule_panic.entities.enemy import Alarm, Enemy, Gossip, Imp
-from polycule_panic.entities.scheduling import Scheduling
+from polycule_panic.entities.gatekeeper import Gatekeeper
+from polycule_panic.entities.ghoster import Ghoster
 from polycule_panic.entities.hero import Hero
 from polycule_panic.entities.judgment import OutsideJudgment
-from polycule_panic.entities.particles import pop
+from polycule_panic.entities.particles import FloatingText, pop, sparks
+from polycule_panic.entities.pickups import Heart, LoveNote, Pickup
+from polycule_panic.entities.scheduling import Scheduling
 from polycule_panic.entities.superpowers import Effect
 from polycule_panic.heroes import HeroDef
 from polycule_panic.input import ActionState
 from polycule_panic.level import LevelData
 
+if TYPE_CHECKING:
+    from polycule_panic.waves import WaveDirector
+
 VICTORY_DELAY = 2.5   # seconds between the boss falling and the win screen
+SIGN_RANGE = 90         # how close a hero must be to read a signpost
+DEFLECT_SPEED = 1.7     # a shot you bat back flies this much faster...
+DEFLECT_DAMAGE = 2      # ...and does this much damage
 LEFT_BEHIND_TIME = 1.5  # seconds a co-op hero may be off screen before catching up
 
 # Which boss each boss letter in a level file stands for (see level.py).
@@ -54,8 +67,30 @@ BOSSES: dict[str, type[Boss]] = {
 }
 
 
+@dataclass
+class Bookmark:
+    """What to carry over when a team continues from its last checkpoint."""
+
+    respawn_point: tuple[float, float]
+    reached_checkpoints: set[int] = field(default_factory=set)
+    notes_found: set[int] = field(default_factory=set)
+    time: float = 0.0
+    falls: int = 0
+    best_combo: int = 0
+
+
 class World:
-    def __init__(self, level: LevelData, hero_defs: HeroDef | list[HeroDef], theme: Theme | None = None):
+    def __init__(
+        self,
+        level: LevelData,
+        hero_defs: HeroDef | list[HeroDef],
+        theme: Theme | None = None,
+        *,
+        signs: tuple[str, ...] = (),             # what each signpost says, left to right
+        owned_notes: set[int] | None = None,     # love letters found on earlier visits
+        waves: WaveDirector | None = None,       # endless mode (waves.py)
+        bookmark: Bookmark | None = None,        # continue from a checkpoint
+    ):
         self.level = level
         self.theme = theme or Theme()
         self.space = physics.create_space()
@@ -64,39 +99,53 @@ class World:
 
         if isinstance(hero_defs, HeroDef):
             hero_defs = [hero_defs]
+        start = bookmark.respawn_point if bookmark else level.hero_spawn
         self.heroes: list[Hero] = [
-            Hero(self.space, d, self._spawn_spot(level.hero_spawn, i, d)) for i, d in enumerate(hero_defs)
+            Hero(self.space, d, self._spawn_spot(start, i, d)) for i, d in enumerate(hero_defs)
         ]
         self.out: set[int] = set()       # players with no lives left
         self.lives = settings.LIVES_PER_PLAYER * len(self.heroes)
         self._left_behind = [0.0] * len(self.heroes)
         self.mixed_up = [0.0] * len(self.heroes)  # seconds left with left/right swapped
         self._acting_hero: Hero | None = None  # who is attacking right now
-        self.enemies: list[Enemy] = [Imp(self.space, pos) for pos in level.imp_spawns]
-        self.enemies += [Gossip(self.space, pos) for pos in level.gossip_spawns]
-        self.enemies += [Alarm(self.space, pos) for pos in level.alarm_spawns]
+        self.waves = waves
+        self.enemies: list[Enemy] = []
         self.boss: Boss | None = None
-        if level.boss_spawn is not None:
-            self.boss = BOSSES[level.boss_letter](self.space, level.boss_spawn)
-            # More heroes hit harder, so the boss gets tougher in co-op.
-            scale = 1 + settings.BOSS_HP_PER_EXTRA_HERO * (len(self.heroes) - 1)
-            self.boss.MAX_HP = round(type(self.boss).MAX_HP * scale)
-            self.boss.hp = self.boss.MAX_HP
-            self.enemies.append(self.boss)
+        if waves is None:  # in endless mode the director brings the enemies
+            for kind, spawns in (
+                (Imp, level.imp_spawns),
+                (Gossip, level.gossip_spawns),
+                (Alarm, level.alarm_spawns),
+                (Ghoster, level.ghoster_spawns),
+                (Gatekeeper, level.gatekeeper_spawns),
+            ):
+                self.enemies += [kind(self.space, pos) for pos in spawns]
+            if level.boss_spawn is not None:
+                self.set_boss(BOSSES[level.boss_letter](self.space, level.boss_spawn))
 
         self.hitboxes: list[Hitbox] = []
         self.projectiles: list[Projectile] = []
         self.enemy_projectiles: list[Projectile] = []
         self.effects: list[Effect] = []
 
-        self.respawn_point = level.hero_spawn
-        self.reached_checkpoints: set[int] = set()
+        self.notes_found: set[int] = set(bookmark.notes_found) if bookmark else set()
+        self.pickups: list[Pickup] = [
+            LoveNote(pos, i, already_owned=i in (owned_notes or ()))
+            for i, pos in enumerate(level.notes) if i not in self.notes_found
+        ]
+        self.signs = signs
+        self.combo = 0          # hits landed without a pause or getting hurt
+        self.combo_timer = 0.0
+        self.best_combo = bookmark.best_combo if bookmark else 0
+
+        self.respawn_point = start
+        self.reached_checkpoints: set[int] = set(bookmark.reached_checkpoints) if bookmark else set()
         self.gate = _union(level.gates)
         self.gate_closed = False
         self.boss_defeated = False
         self.victory_timer = 0.0
-        self.falls = 0          # how many times a hero went down
-        self.time = 0.0         # seconds played, for the win screen
+        self.falls = bookmark.falls if bookmark else 0    # how many times a hero went down
+        self.time = bookmark.time if bookmark else 0.0    # seconds played, for the win screen
 
         self.hitstop_timer = 0.0
         self._frozen_pressed: dict[int, set[str]] = {}   # per player
@@ -105,6 +154,7 @@ class World:
         self.camera = Camera(level.width, level.height)
         self.camera.follow(self._team_centre(), 0, snap=True)
         self.show_debug = False
+        self._ground = _ground_strips(level.solids, self.theme)
 
     # --- The heroes ------------------------------------------------------------
     @property
@@ -153,6 +203,36 @@ class World:
     def spawn_enemy(self, enemy: Enemy) -> None:
         self.enemies.append(enemy)
 
+    def set_boss(self, boss: Boss, health: float = 1.0) -> None:
+        """Bring in a boss. More heroes hit harder, so it gets tougher in co-op."""
+        scale = health * (1 + settings.BOSS_HP_PER_EXTRA_HERO * (len(self.heroes) - 1))
+        boss.MAX_HP = round(type(boss).MAX_HP * scale)
+        boss.hp = boss.MAX_HP
+        self.boss = boss
+        self.enemies.append(boss)
+
+    def dismiss_boss(self) -> None:
+        """The boss just fell: hold the big moment, and its helpers leave with it."""
+        audio.play("boss_defeat")
+        audio.stop_music(fade_ms=1500)
+        self.hitstop(settings.HITSTOP_MAX)
+        self.camera.shake(settings.MAX_SHAKE)
+        for enemy in list(self.enemies):
+            enemy.remove_from(self.space)
+        self.enemies.clear()
+        self.enemy_projectiles.clear()
+        if self.waves is not None:
+            self.boss = None  # the next one is a few waves away
+
+    def heal_team(self, amount: int) -> None:
+        for hero in self.active_heroes:
+            hero.hp = min(hero.hero_def.max_hp, hero.hp + amount)
+
+    def bookmark(self) -> Bookmark:
+        """Enough to start this level again from the last checkpoint."""
+        return Bookmark(self.respawn_point, set(self.reached_checkpoints), set(self.notes_found),
+                        self.time, self.falls, self.best_combo)
+
     def hurt_enemy(self, enemy: Enemy, damage: int, knockback=(0, 0)) -> None:
         """Hurt an enemy from outside an attack (a Reply heart, say).
 
@@ -181,19 +261,23 @@ class World:
 
     def arena_bounds(self) -> tuple[float, float]:
         """Left and right edge of the boss arena, in world pixels."""
-        left = self.gate.right if self.gate else 0
+        left = self.gate.right if self.gate else (settings.TILE_SIZE if self.waves else 0)
         return left, self.level.width - settings.TILE_SIZE
 
     # --- Game state ------------------------------------------------------------
     @property
     def cleared(self) -> bool:
         """A level with a boss is won by beating the boss; others by clearing it."""
+        if self.waves is not None:
+            return False  # endless means endless
         if self.boss is not None:
             return self.boss_defeated
         return not self.enemies
 
     @property
     def boss_fight(self) -> bool:
+        if self.waves is not None:
+            return self.boss is not None
         return self.gate_closed and not self.boss_defeated
 
     @property
@@ -243,6 +327,18 @@ class World:
         if len(self.heroes) == 1:
             self.camera.follow(new.position, 0, snap=True)
 
+    def revive_out_heroes(self) -> None:
+        """Everyone who ran out of lives is back, next to the rest of the team."""
+        for player in sorted(self.out):
+            hero_def = self.heroes[player].hero_def
+            hero = Hero(self.space, hero_def, self._spawn_spot(self.respawn_point, player, hero_def))
+            hero.invulnerable_timer = 2 * settings.HURT_INVULNERABILITY
+            self.heroes[player] = hero
+            self.mixed_up[player] = 0.0
+            audio.play("revive")
+            self.add_effect(FloatingText(f"{hero_def.name} is back!", hero.rect.midtop, 30, hero_def.color, lifetime=1.6))
+        self.out.clear()
+
     # --- One frame -----------------------------------------------------------
     def update(self, dt: float, actions: ActionState | list[ActionState]) -> None:
         """Advance one frame. `actions` has one ActionState per player."""
@@ -270,6 +366,9 @@ class World:
             self._frozen_pressed, self._frozen_released = {}, {}
 
         self.time += 0 if self.cleared else dt
+        self.combo_timer -= dt
+        if self.combo_timer <= 0:
+            self.combo = 0
 
         # 1. Decide
         for i, hero in enumerate(self.heroes):
@@ -285,8 +384,10 @@ class World:
         self._keep_team_on_screen(dt)
         for enemy in list(self.enemies):  # a copy: the boss can add imps
             enemy.update(dt, self)
-        for effect in self.effects:
+        for effect in list(self.effects):
             effect.update(dt, self)
+        for pickup in self.pickups:
+            pickup.update(dt, self)
 
         # 2. Physics, in fixed-size steps (see settings.PHYSICS_DT)
         for _ in range(settings.PHYSICS_SUBSTEPS):
@@ -301,6 +402,11 @@ class World:
         self._check_checkpoints()
 
         # 4. Clean up, then the boss fight
+        for enemy in self.enemies:
+            if enemy is not self.boss and enemy.rect.top > self.level.height + 100:
+                enemy.hp = 0  # knocked into a pit: that counts
+                audio.play("enemy_defeat")
+        self.pickups = [p for p in self.pickups if p.alive]
         for enemy in [e for e in self.enemies if e.is_dead]:
             enemy.remove_from(self.space)
             self.enemies.remove(enemy)
@@ -337,15 +443,28 @@ class World:
             self._left_behind[i] += dt
             if self._left_behind[i] >= LEFT_BEHIND_TIME:
                 self._left_behind[i] = 0.0
-                buddy = max((h for h in heroes if h is not hero), key=lambda h: h.position.x)
+                # Whoever is furthest along, but rather someone standing
+                # on the ground than someone halfway over a pit.
+                buddy = max((h for h in heroes if h is not hero), key=lambda h: (h.on_ground, h.position.x))
                 hero.teleport(tuple(buddy.position))
                 hero.invulnerable_timer = settings.HURT_INVULNERABILITY
 
     def _hurt_enemy(self, enemy: Enemy, damage: int, knockback, charges_special: bool, owner=None) -> None:
         if not enemy.targetable:
             return
+        direction = (knockback[0] > 0) - (knockback[0] < 0)
+        if enemy.blocks(damage, knockback):
+            audio.play("block")
+            self.camera.kick(2 * direction, 0)
+            side = enemy.rect.midleft if direction > 0 else enemy.rect.midright
+            self.add_effect(sparks(side, -direction, (255, 225, 140)))
+            return
         enemy.take_hit(damage, knockback)
         audio.play("enemy_hit")
+        self.add_effect(sparks(enemy.rect.center, direction))
+        self.combo += 1
+        self.combo_timer = settings.COMBO_TIME
+        self.best_combo = max(self.best_combo, self.combo)
         if charges_special:
             (owner or self.hero).gain_special(damage)
         if enemy.is_dead:
@@ -354,6 +473,9 @@ class World:
             self.hitstop(settings.HITSTOP_KILL)
             self.camera.shake(5)
             self.add_effect(pop(enemy.rect.center, enemy.COLOR))
+            someone_hurt = any(h.hp < h.hero_def.max_hp for h in self.active_heroes)
+            if enemy.DROPS_HEARTS and someone_hurt and random.random() < settings.HEART_DROP_CHANCE:
+                self.pickups.append(Heart(enemy.rect.center))
         else:
             self.hitstop(settings.HITSTOP_PER_DAMAGE * damage)
             self.camera.shake(1.5 * damage)
@@ -363,8 +485,11 @@ class World:
 
     def _hurt_hero(self, hero: Hero, damage: int, from_x: float) -> bool:
         """Every way a hero gets hurt goes through here, for the same feel."""
+        if hero.dashing:
+            hero.dodge(self)
         if not hero.take_hit(damage, from_x):
             return False
+        self.combo = 0
         self.hitstop(settings.HITSTOP_HERO_HURT)
         self.camera.shake(5 + 2 * damage)
         self.camera.kick(6 if hero.body.position.x >= from_x else -6, -3)
@@ -376,12 +501,35 @@ class World:
                 if id(enemy) not in hitbox.already_hit and hitbox.rect.colliderect(enemy.rect):
                     hitbox.already_hit.add(id(enemy))
                     self._hurt_enemy(enemy, hitbox.damage, hitbox.knockback, hitbox.charges_special, hitbox.owner)
+            self._deflect_shots(hitbox)
             hitbox.update(dt)
         self.hitboxes = [h for h in self.hitboxes if h.alive]
+
+    def _deflect_shots(self, hitbox: Hitbox) -> None:
+        """A swing that meets an enemy shot bats it back where it came from."""
+        for shot in self.enemy_projectiles:
+            if shot.dead or not shot.deflectable or not hitbox.rect.colliderect(shot.rect):
+                continue
+            shot.dead = True
+            self.projectiles.append(
+                Projectile(
+                    pos=pygame.Vector2(shot.pos), vel=-shot.vel * DEFLECT_SPEED, damage=DEFLECT_DAMAGE,
+                    size=shot.size, color=(255, 225, 120), homing=3.0,
+                    charges_special=hitbox.charges_special, owner=hitbox.owner,
+                )
+            )
+            audio.play("deflect")
+            self.hitstop(0.05)
+            self.add_effect(sparks(shot.rect.center, 0, (255, 225, 120)))
 
     def _update_projectiles(self, dt: float) -> None:
         for p in self.projectiles:
             p.update(dt, self.enemies)
+            if p.pierce:  # charged arrows and floods sweep enemy shots away
+                for shot in self.enemy_projectiles:
+                    if shot.deflectable and not shot.dead and p.rect.colliderect(shot.rect):
+                        shot.dead = True
+                        self.add_effect(sparks(shot.rect.center, 0))
             if not p.through_walls and self._hits_scenery(p.rect):
                 p.dead = True
                 continue
@@ -399,12 +547,17 @@ class World:
     def _update_enemy_projectiles(self, dt: float) -> None:
         heroes = self.active_heroes
         for p in self.enemy_projectiles:
+            if p.dead:
+                continue
             p.update(dt, [])
             if self._hits_scenery(p.rect):
                 p.dead = True
                 continue
             for hero in heroes:
                 if p.rect.colliderect(hero.rect):
+                    if hero.dashing:
+                        hero.dodge(self)  # it flies right past
+                        continue
                     p.dead = True
                     if self._hurt_hero(hero, p.damage, p.pos.x) and p.mix_up:
                         self.mix_up(hero, p.mix_up)
@@ -439,11 +592,37 @@ class World:
             hero_rect = hero.rect
             for i, flag in enumerate(self.level.checkpoints):
                 if i not in self.reached_checkpoints and flag.colliderect(hero_rect):
-                    self.reached_checkpoints.add(i)
-                    audio.play("checkpoint")
-                    self.respawn_point = (flag.centerx, flag.bottom - hero.hero_def.size[1] / 2 - 2)
+                    self._reach_checkpoint(i)
+
+    def _reach_checkpoint(self, index: int) -> None:
+        flag = self.level.checkpoints[index]
+        self.reached_checkpoints.add(index)
+        audio.play("checkpoint")
+        # High enough for the tallest hero, whoever touched it.
+        tallest = max(h.hero_def.size[1] for h in self.heroes)
+        self.respawn_point = (flag.centerx, flag.bottom - tallest / 2 - 2)
+        self.heal_team(settings.CHECKPOINT_HEAL)
+        self.revive_out_heroes()
+        self.add_effect(FloatingText("Checkpoint!", flag.midtop, 28))
+
+    def _respawn_inside_arena(self, leader: Hero) -> None:
+        """The gate just closed: nobody may respawn on the wrong side of it.
+
+        Heroes can jump right over the arena's checkpoint flag, so reach it
+        for them. An arena without a flag uses the spot the leader stands on.
+        """
+        if self.respawn_point[0] > self.gate.right:
+            return
+        for i, flag in enumerate(self.level.checkpoints):
+            if flag.left >= self.gate.right:
+                self._reach_checkpoint(i)
+                return
+        self.respawn_point = tuple(leader.position)
 
     def _update_boss_fight(self, dt: float) -> None:
+        if self.waves is not None:
+            self.waves.update(dt, self)
+            return
         if self.boss is None:
             return
         # Walk far enough into the arena and the gate slams shut behind you.
@@ -455,6 +634,10 @@ class World:
                 if hero.rect.left <= self.gate.right:
                     hero.teleport(tuple(leader.position))
             physics.add_static_box(self.space, self.gate.x, self.gate.y, self.gate.width, self.gate.height)
+            self._respawn_inside_arena(leader)
+            for enemy in self.enemies:
+                if enemy.rect.right <= self.gate.left:
+                    enemy.hp = 0  # whoever is locked out gives up and goes home
             self.camera.lock(self.gate.left, self.level.width)
             self.camera.shake(8)
             audio.play("gate_slam")
@@ -462,27 +645,25 @@ class World:
             self.boss.wake_up()
         if self.boss_fight and self.boss.is_dead:
             self.boss_defeated = True
-            audio.play("boss_defeat")
-            audio.stop_music(fade_ms=1500)
-            self.hitstop(settings.HITSTOP_MAX)  # the big moment: hold it
-            self.camera.shake(settings.MAX_SHAKE)
-            # The imps it called calm down and leave with it.
-            for enemy in list(self.enemies):
-                enemy.remove_from(self.space)
-            self.enemies.clear()
-            self.enemy_projectiles.clear()
+            self.dismiss_boss()
         if self.boss_defeated:
             self.victory_timer += dt
 
     # --- Drawing -------------------------------------------------------------
     def draw(self, surface: pygame.Surface) -> None:
         theme = self.theme
-        surface.fill(theme.background)
         cam = self.camera
-        for solid in self.level.solids:
-            screen_rect = cam.apply(solid)
-            pygame.draw.rect(surface, theme.tile, screen_rect)
-            pygame.draw.line(surface, theme.tile_edge, screen_rect.topleft, screen_rect.topright, 3)
+        backdrop.draw(surface, theme.backdrop, theme.background, cam.offset.x)
+        screen = surface.get_rect()
+        for strip, color, exposed in self._ground:
+            screen_rect = cam.apply(strip)
+            if screen_rect.colliderect(screen):
+                pygame.draw.rect(surface, color, screen_rect)
+                if exposed:
+                    pygame.draw.rect(surface, theme.tile_edge, (*screen_rect.topleft, screen_rect.width, 4))
+        for i, sign in enumerate(self.level.signs):
+            if cam.apply(sign).colliderect(screen):
+                _draw_sign(surface, cam.apply(sign))
         for thorn in self.level.thorns:
             _draw_thorns(surface, cam.apply(thorn), theme.hazard)
         for i, flag in enumerate(self.level.checkpoints):
@@ -490,6 +671,8 @@ class World:
         if self.gate:
             _draw_gate(surface, cam.apply(self.gate), closed=self.gate_closed, color=theme.hazard)
 
+        for pickup in self.pickups:
+            pickup.draw(surface, cam)
         for enemy in self.enemies:
             enemy.draw(surface, cam)
         for i, hero in enumerate(self.heroes):
@@ -504,9 +687,15 @@ class World:
             _draw_enemy_projectile(surface, p, cam.apply(p.rect))
         for effect in self.effects:
             effect.draw(surface, cam)
+        for i, sign in enumerate(self.level.signs):
+            if i < len(self.signs) and self._someone_near(sign):
+                _draw_sign_text(surface, cam.apply(sign), self.signs[i])
 
         if self.show_debug:
             self._draw_debug(surface)
+
+    def _someone_near(self, sign: pygame.Rect) -> bool:
+        return any(abs(h.position.x - sign.centerx) < SIGN_RANGE for h in self.active_heroes)
 
     def _draw_debug(self, surface: pygame.Surface) -> None:
         """F1 in game: outline every collision box. Great for tuning attacks."""
@@ -528,6 +717,51 @@ class World:
 
 def _union(rects: list[pygame.Rect]) -> pygame.Rect | None:
     return rects[0].unionall(rects[1:]) if rects else None
+
+
+def _ground_strips(solids: list[pygame.Rect], theme: Theme) -> list[tuple[pygame.Rect, tuple, bool]]:
+    """Cut the solids into strips to draw: (rectangle, colour, is it a surface?).
+
+    Ground gets darker the deeper it is, and only the tiles you can stand on
+    get a bright edge. Worked out once, because the level never changes.
+    """
+    t = settings.TILE_SIZE
+    filled = {(x // t, r.y // t) for r in solids for x in range(r.left, r.right, t)}
+    strips = []
+    for r in solids:
+        row, start, last = r.y // t, r.left // t, None
+        for col in range(r.left // t, r.right // t + 1):
+            depth = None
+            if col < r.right // t:
+                depth = next((d for d in range(3) if (col, row - 1 - d) not in filled), 3)
+            if depth != last:
+                if last is not None:
+                    color = tuple(round(c * (1 - 0.16 * last)) for c in theme.tile)
+                    strips.append((pygame.Rect(start * t, r.y, (col - start) * t, t), color, last == 0))
+                start, last = col, depth
+    return strips
+
+
+def _draw_sign(surface: pygame.Surface, rect: pygame.Rect) -> None:
+    """Placeholder signpost: a board on a stick."""
+    pygame.draw.rect(surface, (110, 85, 65), (rect.centerx - 3, rect.top + 8, 6, rect.height - 8))
+    board = pygame.Rect(rect.left - 2, rect.top - 6, rect.width + 4, 20)
+    pygame.draw.rect(surface, (170, 135, 100), board, border_radius=3)
+    pygame.draw.rect(surface, (90, 65, 50), board, 2, border_radius=3)
+    for y in (board.top + 6, board.top + 11):
+        pygame.draw.line(surface, (90, 65, 50), (board.left + 6, y), (board.right - 7, y), 2)
+
+
+def _draw_sign_text(surface: pygame.Surface, sign: pygame.Rect, message: str) -> None:
+    """The sign's text in a box above it, one line per "\n"."""
+    lines = [art.text(line, 24, settings.TEXT_COLOR) for line in message.split("\n")]
+    box = pygame.Rect(0, 0, max(line.get_width() for line in lines) + 28, len(lines) * 22 + 18)
+    box.midbottom = (sign.centerx, sign.top - 74)
+    box.clamp_ip(surface.get_rect().inflate(-16, -16))
+    pygame.draw.rect(surface, (28, 28, 38), box, border_radius=8)
+    pygame.draw.rect(surface, (170, 135, 100), box, 2, border_radius=8)
+    for i, line in enumerate(lines):
+        surface.blit(line, line.get_rect(midtop=(box.centerx, box.top + 10 + i * 22)))
 
 
 def _swap_left_right(action: ActionState) -> ActionState:

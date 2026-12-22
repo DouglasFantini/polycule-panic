@@ -11,8 +11,8 @@ The pieces:
     InputManager    reads every device once per frame. Menus use `any`
                     (all devices merged), the game uses `state_for(device)`.
 
-Up to four players: two can share the keyboard (arrows + Z/X/C, and
-WASD + J/K/L), and every gamepad plugged in adds one more.
+Up to four players: two can share the keyboard (arrows + Z/X/C/V, and
+WASD + I/J/K/L), and every gamepad plugged in adds one more.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 import pygame
 
-ACTIONS = ("left", "right", "up", "down", "jump", "attack", "special", "pause", "back")
+ACTIONS = ("left", "right", "up", "down", "jump", "attack", "special", "dash", "pause", "back")
 
 # --- Keyboard ------------------------------------------------------------------
 # Two halves, so two people can share one keyboard. When only one person
@@ -35,6 +35,7 @@ ARROWS_KEYS: dict[str, tuple[int, ...]] = {
     "jump": (pygame.K_z, pygame.K_SPACE),
     "attack": (pygame.K_x,),
     "special": (pygame.K_c,),
+    "dash": (pygame.K_v,),
     "pause": (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_p),
     "back": (pygame.K_ESCAPE, pygame.K_BACKSPACE),
 }
@@ -46,6 +47,7 @@ WASD_KEYS: dict[str, tuple[int, ...]] = {
     "jump": (pygame.K_j,),
     "attack": (pygame.K_k,),
     "special": (pygame.K_l,),
+    "dash": (pygame.K_i,),
     "pause": (pygame.K_ESCAPE, pygame.K_TAB),
     "back": (pygame.K_ESCAPE,),
 }
@@ -71,11 +73,13 @@ PAD_BUTTONS: dict[str, tuple[int, ...]] = {
     "jump": (PAD_A,),
     "attack": (PAD_X, PAD_B),
     "special": (PAD_Y, PAD_RB),
+    "dash": (PAD_LB, 7) if IS_WEB else (PAD_LB,),  # and the right trigger, see read()
     "back": (PAD_B,),
     "pause": (9,) if IS_WEB else (7,),    # Start
 }
 WEB_DPAD = {"up": 12, "down": 13, "left": 14, "right": 15}
 STICK_DEADZONE = 0.5
+RIGHT_TRIGGER_AXIS = 5    # desktop: triggers are axes (-1 resting, 1 squeezed)
 
 # Menus pick with jump or attack, but B is both "attack" and "back", so a
 # press that includes "back" never counts as picking.
@@ -109,6 +113,12 @@ def looks_like_gamepad(joystick) -> bool:
     return joystick.get_numhats() >= 1 and joystick.get_numbuttons() >= 6
 
 
+# What to call each device's buttons on screen (signposts, hints).
+ARROWS_NAMES = {"jump": "Z", "attack": "X", "special": "C", "dash": "V"}
+WASD_NAMES = {"jump": "J", "attack": "K", "special": "L", "dash": "I"}
+PAD_NAMES = {"jump": "A", "attack": "X", "special": "Y", "dash": "LB"}
+
+
 @dataclass
 class ActionState:
     """What one player is doing with the controls during this frame.
@@ -136,6 +146,7 @@ class InputDevice:
     """One thing a player holds. Subclasses say which actions are held."""
 
     name = "device"
+    button_names = ARROWS_NAMES
 
     def read(self, keys) -> set[str]:
         raise NotImplementedError
@@ -149,12 +160,15 @@ class KeyboardDevice(InputDevice):
     def __init__(self, name: str, bindings: dict[str, tuple[int, ...]]):
         self.name = name
         self.bindings = bindings
+        self.button_names = WASD_NAMES if bindings is WASD_KEYS else ARROWS_NAMES
 
     def read(self, keys) -> set[str]:
         return {action for action, key_list in self.bindings.items() if any(keys[k] for k in key_list)}
 
 
 class GamepadDevice(InputDevice):
+    button_names = PAD_NAMES
+
     def __init__(self, joystick: pygame.joystick.JoystickType, number: int = 1):
         self.joystick = joystick
         self.instance_id = joystick.get_instance_id()
@@ -193,6 +207,9 @@ class GamepadDevice(InputDevice):
                 held.add("up")
             if y > STICK_DEADZONE:
                 held.add("down")
+        if not IS_WEB and self.joystick.get_numaxes() > RIGHT_TRIGGER_AXIS:
+            if self.joystick.get_axis(RIGHT_TRIGGER_AXIS) > STICK_DEADZONE:
+                held.add("dash")
         # D-pad: a "hat" on desktop, four buttons in the browser
         if self.joystick.get_numhats() > 0:
             hx, hy = self.joystick.get_hat(0)

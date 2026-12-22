@@ -227,6 +227,7 @@ class Scheduling(Boss):
                     pos=center + direction * 50,
                     vel=direction * self.RING_SPEED,
                     damage=1,
+                    deflectable=True,
                     size=(16, 16),
                     color=(170, 190, 255),
                     lifetime=4.0,
