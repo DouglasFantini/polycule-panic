@@ -195,6 +195,7 @@ polycule_panic/
   audio.py         plays sounds and music by name, or a placeholder beep
   upgrades.py      hero upgrade tiers, their costs, and love letter rewards
   upgrade_screen.py the upgrades shop (placeholder UI)
+  version.py       which build this is, for the corner of the title screen
   save.py          saved progress: a file on desktop, localStorage in the browser
   entities/
     hero.py        the player character (one class for all four)
