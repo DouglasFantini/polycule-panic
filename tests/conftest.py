@@ -7,7 +7,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pytest  # noqa: E402
 
-from polycule_panic import save  # noqa: E402
+from polycule_panic import art, save  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -16,3 +16,11 @@ def _fresh_save():
     save.use_storage(save.MemoryStorage())
     yield
     save.use_storage(save.MemoryStorage())
+
+
+@pytest.fixture(autouse=True)
+def _fresh_fonts():
+    """Tests start and quit pygame over and over, and a font made before a
+    quit is broken after it. So no test may reuse another test's fonts."""
+    art._font.cache_clear()
+    art.text.cache_clear()
