@@ -64,9 +64,11 @@ class Game:
                 pygame.display.toggle_fullscreen()
             elif event.type == pygame.KEYDOWN:
                 self._switch(self.scene.handle_key(event.key))
-            elif event.type == pygame.WINDOWFOCUSLOST and isinstance(self.scene, PlayScene):
-                # Alt-tabbing away shouldn't cost anybody a life.
-                self._switch(PauseScene(self.scene, reason="Paused while you were away"))
+            elif event.type in (pygame.WINDOWFOCUSLOST, pygame.WINDOWHIDDEN):
+                self.inputs.touch.let_go()
+                # Alt-tabbing away (or a phone call) shouldn't cost anybody a life.
+                if isinstance(self.scene, PlayScene):
+                    self._switch(PauseScene(self.scene, reason="Paused while you were away"))
             else:
                 self.inputs.handle_event(event)  # the mouse, and gamepads plugged in/out
 
@@ -99,4 +101,8 @@ class Game:
             self.fade = FADE_TIME
         self.scene = next_scene
         # The mouse is for menus; during the action the pointer is in the way.
-        pygame.mouse.set_visible(not isinstance(next_scene, PlayScene))
+        playing = isinstance(next_scene, PlayScene)
+        pygame.mouse.set_visible(not playing)
+        # And the on-screen buttons are for the action only.
+        self.inputs.touch.show(playing and next_scene.touch_player is not None,
+                               crowded=playing and len(next_scene.party) == settings.MAX_PLAYERS)

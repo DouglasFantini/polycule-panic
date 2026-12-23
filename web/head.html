@@ -1,0 +1,83 @@
+<!-- Added to the web page by tools/build_web.py: everything that makes the game feel at home on a phone. -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Polycule Panic">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e0e18">
+<style>
+    html, body {
+        background: #0e0e18 !important;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        /* No scrolling, zooming or text selection while mashing buttons. */
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+    canvas.emscripten { touch-action: none; outline: none; }
+    #infobox { background: #2c1e34 !important; color: #ff8caa !important; border-radius: 10px; }
+    #rotate-hint {
+        display: none;
+        position: fixed;
+        top: 12%;
+        left: 0;
+        right: 0;
+        z-index: 10;
+        text-align: center;
+        color: #ff8caa;
+        font: bold 20px arial, sans-serif;
+        pointer-events: none;   /* a hint, not a wall: the game still works upright */
+    }
+    @media (orientation: portrait) and (pointer: coarse) {
+        #rotate-hint { display: block; }
+    }
+</style>
+<script>
+(() => {
+    const started = () => window.canvas && canvas.width > 1;   // pygbag's canvas is 1 pixel until the game runs
+
+    document.addEventListener("DOMContentLoaded", () => {
+        const hint = document.createElement("div");
+        hint.id = "rotate-hint";
+        hint.textContent = "Turn your phone sideways to play";
+        document.body.appendChild(hint);
+    });
+
+    // Thumbs often rest on the bars beside the picture, where the game can't
+    // feel them. So we hand those touches to the game as well.
+    for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+        document.addEventListener(type, (event) => {
+            if (!started() || event.target === canvas) return;
+            event.preventDefault();   // no zooming, and no second "mouse click" for the same tap
+            const copy = (list) => Array.from(list, (t) => new Touch({
+                identifier: t.identifier, target: canvas,
+                clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY,
+                pageX: t.pageX, pageY: t.pageY,
+            }));
+            canvas.dispatchEvent(new TouchEvent(type, {
+                touches: copy(event.touches), targetTouches: copy(event.touches),
+                changedTouches: copy(event.changedTouches), cancelable: true,
+            }));
+        }, {passive: false});
+    }
+
+    // Android: go full screen, sideways, on the first tap. iPhones don't allow
+    // it; there, "Add to Home Screen" does the same.
+    document.addEventListener("touchend", async () => {
+        const page = document.documentElement;
+        if (!page.requestFullscreen || document.fullscreenElement) return;
+        try {
+            await page.requestFullscreen({navigationUI: "hide"});
+            await screen.orientation.lock("landscape");
+        } catch (error) { console.log("Staying in the page:", error.message); }
+    }, {once: true});
+
+    // Safari reports the new size a little late after turning the phone.
+    if (window.screen.orientation) {
+        screen.orientation.addEventListener("change", () => setTimeout(() => window.window_resize && window_resize(), 500));
+    }
+})();
+</script>

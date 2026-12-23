@@ -55,3 +55,21 @@ def test_the_game_shows_the_version_it_was_built_as(tmp_path, monkeypatch):
     assert version.label() == "Development version"
     (tmp_path / "version.txt").write_text(build_web.current_version() + "\n", encoding="utf-8")
     assert version.label() == f"Version {build_web.current_version()}"
+
+
+def test_phone_extras_are_added_to_the_page(tmp_path):
+    page = tmp_path / "index.html"
+    page.write_text('    platform.document.body.style.background = "#7f7f7f"\n<head>\n'
+                    '    <meta name="viewport" content="old">\n</head><body></body>', encoding="utf-8")
+    build_web.add_phone_support(tmp_path)
+    html = page.read_text(encoding="utf-8")
+    assert html.count('name="viewport"') == 1 and "viewport-fit=cover" in html
+    assert "rotate-hint" in html and "#7f7f7f" not in html
+    for name in ("manifest.webmanifest", "icon-180.png", "icon-512.png"):
+        assert (tmp_path / name).exists()
+
+
+def test_phone_extras_stop_the_build_on_an_unexpected_page(tmp_path):
+    (tmp_path / "index.html").write_text("something else", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        build_web.add_phone_support(tmp_path)

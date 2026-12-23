@@ -123,6 +123,14 @@ python -m polycule_panic
 
 Playing alone on the keyboard, both layouts work for you.
 
+**On a phone or tablet**, open the web version and turn the phone sideways.
+Tap your way through the menus, tap a hero to play them, and the level shows
+on-screen buttons: left and right under your left thumb, JUMP, HIT, DASH and
+SUPER under your right one (SUPER glows when it is ready). On an iPhone, Share >
+Add to Home Screen makes it fill the whole screen. One player can use the
+screen; friends can join with gamepads. The buttons' places and sizes are the
+`BUTTONS` table in `touch.py`.
+
 Once you have beaten a level, the hero select screen lets you start from
 any level reached so far (up/down), so nobody has to replay the garden
 to get back to the finale. "Change heroes" from the pause menu keeps
@@ -186,7 +194,8 @@ polycule_panic/
   options.py       the player's volumes and screen shake
   world.py         everything inside a level, and the order of one frame
   settings.py      every tuning number (gravity, jump feel, colours)
-  input.py         keys and gamepads -> actions ("jump", "attack")
+  input.py         keys, gamepads and fingers -> actions ("jump", "attack")
+  touch.py         where the on-screen buttons for phones are, and their looks
   physics.py       pymunk helpers: space, character bodies, ground checks
   level.py         reads levels/*.txt into rectangles and spawn points
   camera.py        smooth follow + screen shake
@@ -217,6 +226,7 @@ assets/sounds/     drop .ogg files here to replace the beeps (see its README)
 assets/music/      placeholder tunes, replace them with real .ogg tracks
 assets/backgrounds/ drop PNGs here to replace the shapes behind the levels
 tools/             the web build, and the placeholder music composer
+web/               what turns the web page into a phone app: hints, icons, full screen
 tests/             gameplay tests that play the game with scripted keys
 ```
 
