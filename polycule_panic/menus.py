@@ -36,7 +36,7 @@ class TitleScene:
         "Endless Panic": "One arena, wave after wave. How long can you last?",
         "Upgrades": "Spend love letters on weapons and superpowers",
         "Options": "Volume and screen shake",
-        "Controls": "Every button, for keyboard and gamepad",
+        "Controls": "Every button, for keyboard, gamepad and touch",
     }
 
     def __init__(self, selected: str = "Play") -> None:
@@ -200,16 +200,16 @@ class OptionsScene:
 
 
 class ControlsScene:
-    COLUMNS = ("Arrow keys", "W A S D", "Gamepad")
+    COLUMNS = ("Arrow keys", "W A S D", "Gamepad", "Touch")
     # What it does, then the keys for each column.
     ROWS = [
-        ("Move", ("Left", "Right"), ("A", "D"), ("Stick", "D-pad")),
-        ("Jump (hold: higher)", ("Z", "Space"), ("J",), ("A",)),
-        ("Attack", ("X",), ("K",), ("X", "B")),
-        ("Superpower", ("C",), ("L",), ("Y", "RB")),
-        ("Dodge dash", ("V",), ("I",), ("LB", "RT")),
-        ("Pause", ("Enter", "Esc"), ("Tab", "Esc"), ("Start",)),
-        ("Sound on / off", ("M",), ("M",), ()),
+        ("Move", ("Left", "Right"), ("A", "D"), ("Stick", "D-pad"), ("Left", "Right")),
+        ("Jump (hold: higher)", ("Z", "Space"), ("J",), ("A",), ("JUMP",)),
+        ("Attack", ("X",), ("K",), ("X", "B"), ("HIT",)),
+        ("Superpower", ("C",), ("L",), ("Y", "RB"), ("SUPER",)),
+        ("Dodge dash", ("V",), ("I",), ("LB", "RT"), ("DASH",)),
+        ("Pause", ("Enter", "Esc"), ("Tab", "Esc"), ("Start",), ("PAUSE",)),
+        ("Sound on / off", ("M",), ("M",), (), ()),
     ]
     TIPS = [
         "Up to 4 can play: two share the keyboard, plus one per gamepad. Alone? Then every key works for you.",
@@ -234,7 +234,7 @@ class ControlsScene:
         surface.fill(settings.BG_COLOR)
         w = settings.SCREEN_WIDTH
         center(surface, art.text("Controls", 64, TEXT), w // 2, 56)
-        columns = [386, 604, 812]
+        columns = [366, 536, 704, 856]
         for x, name in zip(columns, self.COLUMNS):
             center(surface, art.text(name, 24, HIGHLIGHT), x, 112)
         for i, (what, *keys) in enumerate(self.ROWS):

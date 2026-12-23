@@ -6,14 +6,16 @@ adding players 2-4 only touches this file.
 
 The pieces:
     InputDevice     anything a person can hold: one half of the keyboard,
-                    or one gamepad. Each frame it says which actions are held.
+                    one gamepad, or a touch screen. Each frame it says which
+                    actions are held.
     ActionState     what one device did this frame (held / pressed / released).
     Pointer         the mouse (or a finger), for menus only.
     InputManager    reads every device once per frame. Menus use `any`
                     (all devices merged), the game uses `state_for(device)`.
 
 Up to four players: two can share the keyboard (arrows + Z/X/C/V, and
-WASD + I/J/K/L), and every gamepad plugged in adds one more.
+WASD + I/J/K/L), and every gamepad plugged in adds one more. A touch
+screen has room for one player.
 """
 
 from __future__ import annotations
@@ -22,6 +24,8 @@ import sys
 from dataclasses import dataclass, field
 
 import pygame
+
+from polycule_panic import settings, touch
 
 ACTIONS = ("left", "right", "up", "down", "jump", "attack", "special", "dash", "pause", "back", "confirm")
 
@@ -162,7 +166,7 @@ class Pointer:
 
     pos: tuple[int, int] = (-1, -1)
     moved: bool = False
-    clicked: bool = False   # the left button went down THIS frame
+    clicked: bool = False   # the left button (or a finger) went down THIS frame
 
     def clicked_on(self, rect: pygame.Rect) -> bool:
         return self.clicked and rect.collidepoint(self.pos)
@@ -252,6 +256,66 @@ class GamepadDevice(InputDevice):
         return held
 
 
+class TouchDevice(InputDevice):
+    """The on-screen buttons (touch.py has their places and pictures).
+
+    They only exist while `showing` is on, which Game sets for a level played
+    by touch. In menus a finger works like the mouse: pygame turns the first
+    finger into mouse clicks by itself.
+    """
+
+    name = "Touch screen"
+    button_names = touch.NAMES
+
+    def __init__(self) -> None:
+        self.showing = False
+        self.crowded = False    # four players: the pause button moves down
+        self.touched = False    # a finger landed since the last read()
+        self._fingers: dict[tuple[int, int], tuple[float, float]] = {}   # finger -> where it is
+        self._taps: list[tuple[float, float]] = []   # where fingers landed since the last read()
+
+    def handle_event(self, event: pygame.event.Event) -> None:
+        finger = (event.touch_id, event.finger_id)
+        # pygame gives finger positions from 0 to 1, not in pixels.
+        pos = (event.x * settings.SCREEN_WIDTH, event.y * settings.SCREEN_HEIGHT)
+        if event.type == pygame.FINGERUP:
+            self._fingers.pop(finger, None)
+            return
+        if event.type == pygame.FINGERDOWN:
+            self.touched = True
+            self._taps.append(pos)
+        self._fingers[finger] = pos
+
+    def show(self, showing: bool, crowded: bool = False) -> None:
+        self.showing, self.crowded = showing, crowded
+
+    def let_go(self) -> None:
+        """Forget every finger: the game lost the screen and may never hear them lift."""
+        self._fingers.clear()
+        self._taps.clear()
+
+    def read(self, keys) -> set[str]:
+        # A quick tap can land AND lift between two frames. Counting the taps
+        # as well makes sure it still presses its button for one frame.
+        spots = [*self._fingers.values(), *self._taps]
+        self._taps, self.touched = [], False
+        if not self.showing:
+            return set()
+        return {action for spot in spots if (action := touch.button_at(spot, self.crowded))}
+
+
+def is_phone() -> bool:
+    """True in a browser whose main "pointer" is a finger: a phone or a tablet."""
+    if not IS_WEB:
+        return False
+    try:
+        import platform  # pygbag replaces this module in the browser
+
+        return bool(platform.window.matchMedia("(pointer: coarse)").matches)
+    except AttributeError:
+        return False
+
+
 class InputManager:
     """Reads every device once per frame.
 
@@ -263,13 +327,14 @@ class InputManager:
         self.arrows = KeyboardDevice("Keyboard (arrows)", ARROWS_KEYS)
         self.wasd = KeyboardDevice("Keyboard (WASD)", WASD_KEYS)
         self.solo_keyboard = KeyboardDevice("Keyboard", SOLO_KEYBOARD)
+        self.touch = TouchDevice()
         self.gamepads: dict[int, GamepadDevice] = {}
         self.unplugged: list[GamepadDevice] = []  # waiting to be plugged back in
         self.states: dict[InputDevice, ActionState] = {}
         self.any = ActionState()
         self.pointer = Pointer()
         self._next_pointer = Pointer()   # filled in by events, used on the next update()
-        self.last_device: InputDevice = self.arrows   # whose button names menus should show
+        self.last_device: InputDevice = self.touch if is_phone() else self.arrows   # whose button names menus should show
         # Plain pygame needs this before joysticks work.
         if not pygame.joystick.get_init():
             pygame.joystick.init()
@@ -277,14 +342,18 @@ class InputManager:
     @property
     def devices(self) -> list[InputDevice]:
         """Devices a player can join with (the solo keyboard is not one)."""
-        return [self.arrows, self.wasd, *self.gamepads.values()]
+        return [self.arrows, self.wasd, self.touch, *self.gamepads.values()]
 
     def handle_event(self, event: pygame.event.Event) -> None:
-        """Pass pygame events here: the mouse, and gamepads coming and going."""
-        if event.type == pygame.MOUSEMOTION:
+        """Pass pygame events here: fingers, the mouse, and gamepads coming and going."""
+        if event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP):
+            self.touch.handle_event(event)
+        elif event.type == pygame.MOUSEMOTION:
             self._next_pointer.pos, self._next_pointer.moved = event.pos, True
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self._next_pointer.pos, self._next_pointer.clicked = event.pos, True
+            if self.last_device is self.touch and not getattr(event, "touch", False):
+                self.last_device = self.arrows   # a real mouse: it plays along with the keyboard
         elif event.type == pygame.JOYDEVICEADDED:
             joystick = pygame.joystick.Joystick(event.device_index)
             if joystick.get_instance_id() in self.gamepads or not looks_like_gamepad(joystick):
@@ -314,6 +383,8 @@ class InputManager:
     def update(self, keys=None) -> None:
         if keys is None:
             keys = pygame.key.get_pressed()
+        if self.touch.touched:
+            self.last_device = self.touch
         all_held: set[str] = set()
         for device in (*self.devices, self.solo_keyboard):
             held = device.read(keys)

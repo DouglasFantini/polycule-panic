@@ -17,7 +17,7 @@ A scene has three methods. Game.run() calls them every frame:
     draw(surface)
 
 Players: whoever presses jump on hero select joins, with whatever they
-pressed it on (half the keyboard or a gamepad). That device stays theirs
+pressed it on (half the keyboard, a gamepad or the touch screen). That device stays theirs
 until they go back to the title screen.
 """
 
@@ -32,7 +32,7 @@ from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level, u
 from polycule_panic.entities.enemy import draw_heart
 from polycule_panic.heroes import HEROES, HeroDef
 from polycule_panic.hud import PLAYER_COLORS, Hud
-from polycule_panic.input import ARROWS_NAMES, WASD_NAMES, ActionState, InputDevice, InputManager, KeyboardDevice, confirmed
+from polycule_panic.input import ARROWS_NAMES, WASD_NAMES, ActionState, InputDevice, InputManager, KeyboardDevice, TouchDevice, confirmed
 from polycule_panic.level import load_level
 from polycule_panic.menus import GameOverScene, PauseScene, TitleScene
 from polycule_panic.ui import DIM, DISABLED, HIGHLIGHT, LOVE, PICK, READY, TEXT, Footer, Menu, keycap, wrap
@@ -79,7 +79,8 @@ class HeroSelectScene(Scene):
     cursor starts at the first level you haven't beaten yet.
 
     The mouse plays along as the first keyboard player: click a hero to
-    join and pick them, then click Start.
+    join and pick them, then click Start. A finger does the same, but as
+    its own player, who then gets the on-screen buttons.
     """
 
     CARD = (214, 298)
@@ -127,8 +128,11 @@ class HeroSelectScene(Scene):
         return actions
 
     def _use_mouse(self, inputs: InputManager) -> None:
-        slot = next((s for s in self.slots if isinstance(s.device, KeyboardDevice)), None)
-        self.footer.update(inputs, slot.device if slot else self.slots[0].device if self.slots else inputs.arrows)
+        touching = inputs.last_device is inputs.touch
+        kind = TouchDevice if touching else KeyboardDevice
+        slot = next((s for s in self.slots if isinstance(s.device, kind)), None)
+        newcomer = inputs.touch if touching else inputs.arrows
+        self.footer.update(inputs, slot.device if slot else self.slots[0].device if self.slots else newcomer)
         for step, rect in self.level_rects.items():
             if inputs.pointer.clicked_on(rect):
                 self._change_level(step)
@@ -138,7 +142,7 @@ class HeroSelectScene(Scene):
             if slot is None:
                 if len(self.slots) >= settings.MAX_PLAYERS:
                     return
-                slot = _Slot(inputs.arrows, i)
+                slot = _Slot(newcomer, i)
                 self.slots.append(slot)
                 audio.play("player_join")
             slot.cursor = i
@@ -223,7 +227,7 @@ class HeroSelectScene(Scene):
             names = self.footer.names
             for step, name, at in ((-1, names["up"], left - 28), (1, names["down"], left + label.get_width() + medals_w + 28)):
                 cap = keycap(name)
-                self.level_rects[step] = surface.blit(cap, cap.get_rect(center=(at, y))).inflate(16, 12)
+                self.level_rects[step] = surface.blit(cap, cap.get_rect(center=(at, y))).inflate(36, 28)
 
     def _draw_card(self, surface: pygame.Surface, i: int) -> None:
         hero, card = HEROES[i], self.card_rects[i]
@@ -279,7 +283,11 @@ class HeroSelectScene(Scene):
         """What to press next. Changes as the team gets ready."""
         x, y = settings.SCREEN_WIDTH // 2, 484
         waiting = [f"P{n + 1}" for n, s in enumerate(self.slots) if not s.locked]
-        if not self.slots:
+        if self.footer.touch and (waiting or not self.slots):
+            self.footer.hints = ((("back",), "Undo" if self.slots else "Back"),)
+            line = f"Waiting for {' and '.join(waiting)}" if len(self.slots) > len(waiting) > 0 else "Tap the hero you want to play"
+            _center(surface, art.text(line, 26, HIGHLIGHT), x, y - 6)
+        elif not self.slots:
             self.footer.hints = ((("confirm",), "Join"), (("back",), "Back"))
             _center(surface, art.text("Sharing the keyboard? Z joins with the arrow keys, J joins with WASD. Gamepads join with A.", 22, DIM), x, y)
         elif waiting:
@@ -290,7 +298,7 @@ class HeroSelectScene(Scene):
                 _center(surface, art.text("More players? Z (arrow keys), J (WASD) or A (gamepad) to join", 22, DIM), x, y)
         else:
             self.footer.hints = ((("confirm",), "START!"), (("back",), "Undo"))
-            _center(surface, art.text("Everyone is ready!", 28, READY), x, y)
+            _center(surface, art.text("Everyone is ready!", 28, READY), x, y - 6 if self.footer.touch else y)
         self.footer.draw(surface)
 
 
@@ -328,6 +336,10 @@ class PlayScene(Scene):
         self._solo_keyboard = len(keyboard_players) == 1
         # Which half they are using, for the button prompts.
         self._keyboard_names = names if names in (ARROWS_NAMES, WASD_NAMES) else ARROWS_NAMES
+        # The player on the touch screen, if any: the HUD draws buttons for them.
+        self.touch_player = next((n for n, p in enumerate(party) if isinstance(p.device, TouchDevice)), None)
+        self.touch = party[self.touch_player].device if self.touch_player is not None else None
+        self.touch_held: set[str] = set()
         self._paused_for: set[int] = set()  # unplugged pads we already paused for
 
     def _actions_for(self, player: Player, inputs: InputManager) -> ActionState:
@@ -374,6 +386,8 @@ class PlayScene(Scene):
 
     def update(self, dt: float, inputs: InputManager) -> Scene | None:
         actions = [self._actions_for(p, inputs) for p in self.party]
+        if self.touch_player is not None:
+            self.touch_held = actions[self.touch_player].held
         if isinstance(inputs.last_device, KeyboardDevice):
             self._keyboard_names = inputs.last_device.button_names
         # Anyone can pause (Esc works even in a gamepad-only game), and the

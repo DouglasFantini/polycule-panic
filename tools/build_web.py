@@ -18,6 +18,9 @@ The page itself can be a saved copy, too. So every build is stamped with a
 version (the commit's date and number, also shown on the title screen), and
 the page starts by asking the website which version is the newest. If that
 is another one, it fetches itself again before the game starts.
+
+Phones need a few extras (no zooming, a "turn your phone" hint, a home screen
+icon): those live in the web/ folder and are added to the finished page.
 """
 
 import hashlib
@@ -30,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "build" / "web-src" / "polycule-panic"
+WEB_EXTRAS = ROOT / "web"   # added to the page, not to the game
 GAME_FILES = ["main.py", "polycule_panic", "levels", "assets"]
 
 
@@ -70,6 +74,27 @@ def add_version_check(web: Path, version: str) -> None:
     script = CHECK_VERSION.replace("{version}", json.dumps(version))
     page.write_text(start + script + html[len(start):], encoding="utf-8")
     (web / "version.txt").write_text(version + "\n", encoding="utf-8")
+
+
+def add_phone_support(web: Path) -> None:
+    """Put web/head.html into the page and its icons next to it."""
+    page = web / "index.html"
+    html = page.read_text(encoding="utf-8")
+    viewports = [line for line in html.splitlines() if '<meta name="viewport"' in line]
+    background = 'platform.document.body.style.background = "#7f7f7f"'
+    if html.count("</head>") != 1 or not viewports or html.count(background) != 1:
+        raise SystemExit("index.html does not look as expected: did pygbag's template change?")
+    for line in viewports:
+        html = html.replace(line + "\n", "")
+    # viewport-fit=cover: use the whole screen, also beside an iPhone's notch.
+    viewport = ('<meta name="viewport" content="width=device-width, initial-scale=1, '
+                'maximum-scale=1, user-scalable=no, viewport-fit=cover">\n')
+    html = html.replace(background, 'platform.document.body.style.background = "#0e0e18"')
+    html = html.replace("</head>", viewport + (WEB_EXTRAS / "head.html").read_text(encoding="utf-8") + "</head>")
+    page.write_text(html, encoding="utf-8")
+    for extra in WEB_EXTRAS.iterdir():
+        if extra.name != "head.html":
+            shutil.copy2(extra, web / extra.name)
 
 
 def stage(version: str) -> None:
@@ -114,6 +139,7 @@ def main() -> None:
     if not serve:  # the local server builds and serves in one go, and needs no versions
         version_archives(APP / "build" / "web")
         add_version_check(APP / "build" / "web", version)
+        add_phone_support(APP / "build" / "web")
     print("Web build:", APP / "build" / "web")
 
 

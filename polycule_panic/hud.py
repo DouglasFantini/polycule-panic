@@ -4,6 +4,7 @@
     top right     the team's lives, stray letters, the combo counter
     bottom        how far it is to the boss, then the boss's health bar
     middle        the level's name, the boss's name, wave announcements
+    on phones     the buttons to play with (their looks are in touch.py)
 
 The Hud only LOOKS at the PlayScene and its World, it never changes them.
 It does remember a few numbers from the frame before, so it can react when
@@ -21,7 +22,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import art, settings, waves
+from polycule_panic import art, settings, touch, waves
 from polycule_panic.entities.enemy import draw_heart
 from polycule_panic.entities.pickups import draw_envelope
 from polycule_panic.ui import DANGER, DIM, DISABLED, HIGHLIGHT, LOVE, TEXT, keycap, panel, shadowed
@@ -88,7 +89,14 @@ class Hud:
         elif world.gate is not None and not world.boss_defeated:
             self._draw_progress(surface)
         self._draw_help(surface)
+        if play.touch_player is not None:
+            self._draw_touch_buttons(surface, play.touch_player)
         self._draw_headline(surface)
+
+    def _draw_touch_buttons(self, surface: pygame.Surface, player: int) -> None:
+        pad = self.play.touch
+        if pad.showing:   # not behind the pause menu
+            touch.draw(surface, self.play.touch_held, self.play.world.heroes[player].special_ready, pad.crowded)
 
     def _draw_name_tags(self, surface: pygame.Surface) -> None:
         """"P2" over each head, so players find themselves."""
@@ -186,7 +194,8 @@ class Hud:
             shadowed(surface, line, 28, TEXT, center=(x, 216))
 
     def _draw_boss_bar(self, surface: pygame.Surface, boss) -> None:
-        bar = pygame.Rect(0, 0, 460, 16)
+        # Between the thumbs there is a little less room.
+        bar = pygame.Rect(0, 0, 460 if self.play.touch_player is None else 370, 16)
         bar.center = (settings.SCREEN_WIDTH // 2, settings.SCREEN_HEIGHT - 34)
         panel(surface, pygame.Rect(bar.x - 12, bar.y - 30, bar.width + 24, 56), alpha=190)
         pygame.draw.rect(surface, (58, 58, 72), bar, border_radius=4)
@@ -231,7 +240,7 @@ class Hud:
             if len(self.play.party) == 1:
                 keys += "   1-4 hero   R restart"
             shadowed(surface, keys, 20, DIM, midleft=(14, y))
-        elif self.age < HELP_TIME:
+        elif self.age < HELP_TIME and self.play.touch_player is None:   # touch has a pause button
             cap = keycap(self.play.button_names(0)["pause"])
             shadowed(surface, "Pause", 22, DIM, midleft=(surface.blit(cap, cap.get_rect(midleft=(14, y))).right + 6, y))
 
