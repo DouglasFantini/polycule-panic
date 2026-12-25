@@ -1,4 +1,4 @@
-"""Outside Judgment, the final boss, at the top of the Court of Opinion.
+"""Outside Judgment, the last boss but one, at the top of the Court of Opinion.
 
 Everyone has an opinion about the four of them: the neighbours, the
 relatives, strangers on the internet. Outside Judgment is all of those

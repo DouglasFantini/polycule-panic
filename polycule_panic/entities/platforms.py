@@ -120,7 +120,7 @@ class Pan(Platform):
 
 
 class ScalePair:
-    TRAVEL = 80            # how far a pan can sink or rise, in pixels
+    TRAVEL = 56            # how far a pan sinks or rises. Twice this must be less than a jump
     SPEED = 75.0
 
     def __init__(self, left: Pan, right: Pan):

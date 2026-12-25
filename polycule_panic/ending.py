@@ -22,7 +22,7 @@ from polycule_panic.input import InputManager, confirmed
 from polycule_panic.ui import Footer
 
 LINES = (
-    "Jealousy. Scheduling. Miscommunication. Outside Judgment.",
+    "Jealousy. Old arguments. Outside Judgment. Even the critic in the mirror.",
     "None of them were really monsters.",
     "Just things every love runs into, sooner or later.",
     "Wren, Bram, Juniper and Rook set out to find true love.",

@@ -24,6 +24,7 @@ CAT_ENEMY = 0b100
 WORLD_FILTER = pymunk.ShapeFilter(categories=CAT_WORLD)
 HERO_FILTER = pymunk.ShapeFilter(categories=CAT_HERO, mask=CAT_WORLD)
 ENEMY_FILTER = pymunk.ShapeFilter(categories=CAT_ENEMY, mask=CAT_WORLD)
+GHOST_FILTER = pymunk.ShapeFilter(categories=0, mask=0)   # bumps into nothing at all
 
 
 def create_space() -> pymunk.Space:

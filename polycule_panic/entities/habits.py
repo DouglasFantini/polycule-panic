@@ -210,8 +210,8 @@ class Should(Enemy):
         tip = screen.centerx + self.direction * 42
         pygame.draw.polygon(surface, color, [(tip, screen.centery), (tip - 10 * self.direction, screen.top + 4),
                                              (tip - 10 * self.direction, screen.bottom - 4)])
-        word = art.text("COULD" if kind else "SHOULD", 21, (70, 50, 40))
-        surface.blit(word, word.get_rect(center=screen.center))
+        word = art.text("COULD" if kind else "SHOULD", 20, (70, 50, 40))
+        surface.blit(word, word.get_rect(center=(screen.centerx - 4, screen.centery + 4)))
         say(surface, screen, f"You {'could' if kind else 'should'} {self.word}")
         if self.charm_timer > 0:
             draw_heart(surface, (screen.centerx, screen.top - 26), 7)

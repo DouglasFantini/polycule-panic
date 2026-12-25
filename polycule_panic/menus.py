@@ -32,7 +32,7 @@ class TitleScene:
     """The first screen. `selected` is where the cursor starts."""
 
     NOTES = {
-        "Play": "The story: four levels, four bosses, one to four players",
+        "Play": "The story: ten levels, ten bosses, one to four players",
         "Endless Panic": "One arena, wave after wave. How long can you last?",
         "Upgrades": "Spend love letters on weapons and superpowers",
         "Options": "Volume and screen shake",

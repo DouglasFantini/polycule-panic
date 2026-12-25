@@ -102,6 +102,57 @@ class Boss(Enemy):
         self.timer = timer
 
 
+class TalkingBoss(Boss):
+    """What the later bosses share: a picture, a colour per mood, and shouting.
+
+    Subclasses list what they say in each state in SHOUTS, and draw their
+    extra bits after super().draw().
+    """
+
+    SHOUTS: dict[str, str] = {}
+    LETTER = ""                          # drawn on the placeholder box
+    ANGRY_COLOR = (200, 80, 80)          # below half health
+    TELEGRAPH_COLOR = (255, 245, 210)    # flickers while winding up
+
+    def __init__(self, space, position):
+        super().__init__(space, position)
+        self.age = 0.0
+
+    @property
+    def speed_up(self) -> float:
+        return 1.25 if self.enraged else 1.0
+
+    def update(self, dt: float, world: World) -> None:
+        self.age += dt
+        self.timer -= 0 if self.charm_timer > 0 else dt
+        super().update(dt, world)
+
+    @property
+    def above(self) -> tuple[int, int]:
+        """Where a word can pop up without covering what it shouts."""
+        return self.rect.centerx, self.rect.top - 40
+
+    def shout(self) -> str:
+        return self.SHOUTS.get(self.state, "")
+
+    def body_color(self) -> tuple[int, int, int]:
+        if self.flash_timer > 0:
+            return (255, 255, 255)
+        if self.state.endswith("_windup") and int(self.timer * 20) % 2 == 0:
+            return self.TELEGRAPH_COLOR
+        return self.ANGRY_COLOR if self.enraged else self.COLOR
+
+    def draw(self, surface: pygame.Surface, camera: Camera) -> None:
+        screen = camera.apply(self.rect)
+        sprite = art.get_sprite(self.SPRITE, self.SIZE, self.body_color(), self.LETTER)
+        surface.blit(pygame.transform.flip(sprite, True, False) if self.direction < 0 else sprite, screen)
+        if self.shout():
+            label = art.text(self.shout(), 26, (255, 235, 215))
+            surface.blit(label, label.get_rect(midbottom=(screen.centerx, screen.top - 12)))
+        if self.charm_timer > 0:
+            draw_heart(surface, (screen.centerx, screen.top - 16), 11)
+
+
 class LastWords(Effect):
     """A beaten boss, small and calm now, saying the one honest line."""
 

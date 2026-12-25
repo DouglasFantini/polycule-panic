@@ -28,10 +28,16 @@ from polycule_panic.entities.enemy import Alarm, Enemy, Gossip, Imp
 from polycule_panic.entities.gatekeeper import Gatekeeper
 from polycule_panic.entities.ghoster import Ghoster
 from polycule_panic.entities.habits import Fixer, Should, Stonewaller, Tally, Trigger
+from polycule_panic.entities.inner_critic import InnerCritic
 from polycule_panic.entities.judgment import OutsideJudgment
+from polycule_panic.entities.narrator import Narrator
+from polycule_panic.entities.other_half import OtherHalf
 from polycule_panic.entities.pickups import Shiny
+from polycule_panic.entities.same_old_argument import SameOldArgument
 from polycule_panic.entities.scheduling import Scheduling
+from polycule_panic.entities.scorekeeper import Scorekeeper
 from polycule_panic.entities.superpowers import Effect
+from polycule_panic.entities.undertow import Undertow
 
 if TYPE_CHECKING:
     from polycule_panic.camera import Camera
@@ -41,9 +47,12 @@ LEVEL = "endless_arena"
 FIRST_REST = 2.0
 REST_TIME = 2.6
 BOSS_EVERY = 5
-BOSSES: tuple[type[Boss], ...] = (Jealousy, Scheduling, Miscommunication, OutsideJudgment)
+BOSSES: tuple[type[Boss], ...] = (     # in story order
+    Jealousy, Scheduling, OtherHalf, Narrator, Miscommunication,
+    Scorekeeper, Undertow, SameOldArgument, OutsideJudgment, InnerCritic,
+)
 BOSS_HEALTH = 0.55           # the first boss has this share of its story health...
-BOSS_HEALTH_PER_LAP = 0.35   # ...and gains this much each time round all four
+BOSS_HEALTH_PER_BOSS = 0.09  # ...and every next one has this much more
 BUDGET = 3.0
 BUDGET_PER_WAVE = 1.4
 BUDGET_PER_EXTRA_HERO = 0.45
@@ -152,11 +161,10 @@ class WaveDirector:
     def _send_boss(self, world: World) -> None:
         number = self.wave // BOSS_EVERY - 1
         kind = BOSSES[number % len(BOSSES)]
-        lap = number // len(BOSSES)
         x, y = world.level.boss_spawn
         floor = y + settings.TILE_SIZE / 2
         boss = kind(world.space, (x, floor - kind.SIZE[1] / 2 - 1))
-        world.set_boss(boss, BOSS_HEALTH + BOSS_HEALTH_PER_LAP * lap)
+        world.set_boss(boss, BOSS_HEALTH + BOSS_HEALTH_PER_BOSS * number)
         boss.wake_up()
         audio.play_music(boss.MUSIC)
 

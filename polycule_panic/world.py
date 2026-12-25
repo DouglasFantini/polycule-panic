@@ -24,6 +24,7 @@ saved and replayed on the first frame after it, so no jump gets lost.
 
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -44,13 +45,19 @@ from polycule_panic.entities.gatekeeper import Gatekeeper
 from polycule_panic.entities.ghoster import Ghoster
 from polycule_panic.entities.habits import Fixer, Should, Stonewaller, Tally, Trigger
 from polycule_panic.entities.hero import Hero
+from polycule_panic.entities.inner_critic import InnerCritic
 from polycule_panic.entities.judgment import OutsideJudgment
 from polycule_panic.entities.lighthouse import Lighthouses
+from polycule_panic.entities.narrator import Narrator
+from polycule_panic.entities.other_half import OtherHalf
 from polycule_panic.entities.particles import FloatingText, pop, sparks
 from polycule_panic.entities.pickups import Heart, LoveNote, Pickup, Shiny
 from polycule_panic.entities.platforms import Crumble, Pan, Platform, ScalePair
+from polycule_panic.entities.same_old_argument import SameOldArgument
 from polycule_panic.entities.scheduling import Scheduling
+from polycule_panic.entities.scorekeeper import Scorekeeper
 from polycule_panic.entities.superpowers import Effect
+from polycule_panic.entities.undertow import Undertow
 from polycule_panic.heroes import HeroDef
 from polycule_panic.input import ActionState
 from polycule_panic.level import LevelData
@@ -71,6 +78,12 @@ BOSSES: dict[str, type[Boss]] = {
     "S": Scheduling,
     "M": Miscommunication,
     "J": OutsideJudgment,
+    "1": OtherHalf,
+    "2": Undertow,
+    "3": Narrator,
+    "4": Scorekeeper,
+    "5": SameOldArgument,
+    "6": InnerCritic,
 }
 
 
@@ -147,7 +160,10 @@ class World:
                 self.enemies += [kind(self.space, pos) for pos in spawns]
             self.enemies += [ENEMIES[letter](self.space, pos) for letter, pos in level.enemy_spawns]
             if level.boss_spawn is not None:
-                self.set_boss(BOSSES[level.boss_letter](self.space, level.boss_spawn))
+                kind = BOSSES[level.boss_letter]
+                x, y = level.boss_spawn
+                feet = y + settings.TILE_SIZE / 2 - 1    # standing on the tile's floor
+                self.set_boss(kind(self.space, (x, feet - kind.SIZE[1] / 2)))
 
         self.hitboxes: list[Hitbox] = []
         self.projectiles: list[Projectile] = []
@@ -254,12 +270,12 @@ class World:
         for hero in self.heroes:
             hero.wind = 0.0
         if self.boss is not None and self.boss.LAST_WORDS:
-            self.add_effect(LastWords(self.boss, self._floor_under(self.boss.rect)))
+            self.add_effect(LastWords(self.boss, self.floor_under(self.boss.rect)))
         self.check_in.refresh()
         if self.waves is not None:
             self.boss = None  # the next one is a few waves away
 
-    def _floor_under(self, rect: pygame.Rect) -> float:
+    def floor_under(self, rect: pygame.Rect) -> float:
         """The top of the first solid thing below the middle of `rect`."""
         below = [s.top for s in self.level.solids if s.left <= rect.centerx < s.right and s.top >= rect.centery]
         return min(below, default=rect.bottom)
@@ -484,7 +500,12 @@ class World:
         start, *rest = self.level.pages
         end = rest[0] if rest else self.level.width
         for hero in self.active_heroes:
-            hero.gravity = LOW_GRAVITY if start < hero.position.x < end else 1.0
+            gravity = LOW_GRAVITY if start < hero.position.x < end else 1.0
+            if gravity != hero.gravity:
+                hero.gravity = gravity
+                audio.play("page_turn")
+                text = "...and everybody floated." if gravity < 1 else "...and down they came."
+                self.add_effect(FloatingText(text, hero.rect.midtop, 28, (240, 220, 175), lifetime=1.6))
 
     def _keep_team_on_screen(self, dt: float) -> None:
         """Co-op: nobody walks off the edge of the screen, and anyone stuck
@@ -630,8 +651,11 @@ class World:
                         hero.dodge(self)  # it flies right past
                         continue
                     p.dead = True
-                    if self._hurt_hero(hero, p.damage, p.pos.x) and p.mix_up:
-                        self.mix_up(hero, p.mix_up)
+                    if self._hurt_hero(hero, p.damage, p.pos.x):
+                        if p.mix_up:
+                            self.mix_up(hero, p.mix_up)
+                        if p.on_hit:
+                            p.on_hit(hero, self)
                     break
         self.enemy_projectiles = [p for p in self.enemy_projectiles if p.alive]
 
@@ -737,6 +761,8 @@ class World:
                 pygame.draw.rect(surface, color, screen_rect)
                 if exposed:
                     pygame.draw.rect(surface, theme.tile_edge, (*screen_rect.topleft, screen_rect.width, 4))
+        for x in self.level.pages:
+            _draw_page_turn(surface, cam.apply_point((x, 0))[0], self.time)
         for platform in self.platforms:
             platform.draw(surface, cam, theme)
         for i, sign in enumerate(self.level.signs):
@@ -838,6 +864,17 @@ def _ground_strips(solids: list[pygame.Rect], theme: Theme) -> list[tuple[pygame
                     strips.append((pygame.Rect(start * t, r.y, (col - start) * t, t), color, last == 0))
                 start, last = col, depth
     return strips
+
+
+def _draw_page_turn(surface: pygame.Surface, x: float, time: float) -> None:
+    """The edge of a page, curling. Different rules on the other side."""
+    if not -60 < x < surface.get_width() + 60:
+        return
+    height = surface.get_height()
+    edge = [(x + 9 * math.sin(y / 60 + time * 1.5), y) for y in range(0, height + 20, 20)]
+    curl = [(ex + 16, y) for ex, y in edge]
+    pygame.draw.polygon(surface, (205, 190, 160), edge + curl[::-1])
+    pygame.draw.lines(surface, (245, 232, 205), False, edge, 4)
 
 
 def _draw_sign(surface: pygame.Surface, rect: pygame.Rect) -> None:

@@ -54,11 +54,11 @@ def comm_world(name="Bram"):
 
 # --- The level ---------------------------------------------------------------
 
-def test_level_three_has_miscommunication_and_comes_after_level_two():
+def test_crossed_wires_has_miscommunication_and_comes_after_the_storybook():
     world = World(load_level("crossed_wires"), hero_def("Juniper"))
     assert isinstance(world.boss, Miscommunication)
     assert any(isinstance(e, Gossip) for e in world.enemies)
-    assert next_level("clockwork_calendar").file == "crossed_wires"
+    assert next_level("happily_ever_after").file == "crossed_wires"
 
 
 # --- Mixed up controls -------------------------------------------------------

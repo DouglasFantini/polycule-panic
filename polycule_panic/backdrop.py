@@ -228,7 +228,122 @@ def _hearts(layer, color, rng) -> None:
             draw_heart(layer, (round(wx), y), rng.choice((16, 26, 40)) if wx == x else 0, color)
 
 
+def _wallpaper(layer, color, rng) -> None:
+    """Rows of little hearts, very quiet."""
+    for row in range(7):
+        for i in range(16):
+            x = i * LAYER_WIDTH / 16 + (40 if row % 2 else 0)
+            _circle(layer, color, x, 50 + row * 58, 5)
+            _circle(layer, color, x + 8, 50 + row * 58, 5)
+            _polygon(layer, color, [(x - 6, 52 + row * 58), (x + 14, 52 + row * 58), (x + 4, 64 + row * 58)])
+
+
+def _twin_doors(layer, color, rng) -> None:
+    knob = _lighter(color, 40)
+    for i in range(4):
+        x = i * LAYER_WIDTH / 4 + 60
+        for side in (0, 78):
+            _rect(layer, color, x + side, 210, 72, 240, 8)
+            _circle(layer, knob, x + (62 if side == 0 else 88), 335, 5)
+        _rect(layer, _lighter(color, 14), x - 8, 190, 166, 16, 6)
+        _circle(layer, _lighter(color, 24), x + 218, 250, 22)     # a lamp between two rooms
+        _rect(layer, color, x + 214, 270, 8, 60)
+
+
+def _castles(layer, color, rng) -> None:
+    for i in range(3):
+        x, top = i * LAYER_WIDTH / 3 + rng.randint(30, 90), rng.randint(200, 250)
+        _rect(layer, color, x, top, 220, 400)
+        for tower, height in ((-20, 80), (90, 130), (190, 60)):
+            _rect(layer, color, x + tower, top - height, 50, 300)
+            _polygon(layer, color, [(x + tower - 10, top - height), (x + tower + 25, top - height - 60), (x + tower + 60, top - height)])
+
+
+def _book_trees(layer, color, rng) -> None:
+    for i in range(7):
+        x, top = i * LAYER_WIDTH / 7 + rng.randint(0, 60), rng.randint(270, 330)
+        _rect(layer, color, x - 7, top, 14, 200)
+        for dy, radius in ((0, 46), (-34, 34), (-60, 20)):   # neat round trees, like in a picture book
+            _circle(layer, color, x, top + dy, radius)
+
+
+def _big_wheel(layer, color, rng) -> None:
+    for x, y, radius in ((260, 260, 170), (930, 300, 130)):
+        _circle(layer, color, x, y, radius, 7)
+        for i in range(8):
+            a = math.tau * i / 8
+            tip = (x + radius * math.cos(a), y + radius * math.sin(a))
+            for dx in _wrap(0):
+                pygame.draw.line(layer, color, (x + dx, y), (tip[0] + dx, tip[1]), 3)
+            _rect(layer, color, tip[0] - 14, tip[1], 28, 22, 5)
+
+
+def _tents(layer, color, rng) -> None:
+    stripe = _lighter(color, 14)
+    for i in range(5):
+        x, top = i * LAYER_WIDTH / 5 + rng.randint(0, 40), rng.randint(270, 310)
+        _rect(layer, color, x, top + 50, 170, 300)
+        _polygon(layer, color, [(x - 16, top + 54), (x + 85, top - 30), (x + 186, top + 54)])
+        for s in range(3):
+            _rect(layer, stripe, x + 20 + s * 52, top + 54, 24, 300)
+        _circle(layer, stripe, x + 85, top - 34, 7)
+
+
+def _waves(layer, color, rng) -> None:
+    for row in range(5):
+        shade, y = _lighter(color, row * 3), 270 + row * 40
+        for i in range(16):
+            _circle(layer, shade, i * LAYER_WIDTH / 16 + (row % 2) * 40, y + 34, 48)
+    for _ in range(70):       # rain
+        x, y = rng.randint(0, LAYER_WIDTH), rng.randint(0, 260)
+        pygame.draw.line(layer, color, (x, y), (x - 8, y + 26), 2)
+
+
+def _masts(layer, color, rng) -> None:
+    for i in range(4):
+        x = i * LAYER_WIDTH / 4 + rng.randint(30, 110)
+        _rect(layer, color, x, 170, 9, 300)
+        _polygon(layer, color, [(x + 14, 190), (x + 110, 350), (x + 14, 350)])
+        _polygon(layer, color, [(x - 6, 215), (x - 70, 350), (x - 6, 350)])
+        _polygon(layer, color, [(x - 90, 368), (x + 130, 368), (x + 95, 420), (x - 60, 420)])
+
+
+def _frames(layer, color, rng) -> None:
+    for i in range(8):
+        x, y = i * LAYER_WIDTH / 8 + rng.randint(5, 40), rng.randint(110, 220)
+        w, h = rng.randint(60, 100), rng.randint(60, 100)
+        _rect(layer, color, x, y, w, h, 4)
+        _rect(layer, _lighter(color, -14), x + 9, y + 9, w - 18, h - 18)
+
+
+def _cracked_walls(layer, color, rng) -> None:
+    for i in range(6):        # tall doors, each with a crack running up from it
+        x = i * LAYER_WIDTH / 6 + 30
+        _rect(layer, color, x, 250, 84, 220, 4)
+        _circle(layer, _lighter(color, 26), x + 70, 350, 5)
+        points = [(x + 120, FLOOR)]
+        while points[-1][1] > 110:
+            points.append((points[-1][0] + rng.randint(-18, 22), points[-1][1] - rng.randint(24, 46)))
+        for dx in _wrap(0):
+            pygame.draw.lines(layer, color, False, [(px + dx, py) for px, py in points], 4)
+
+
+def _mirrors(layer, color, rng) -> None:
+    glass, shine = _lighter(color, -12), _lighter(color, 26)
+    for i in range(5):
+        x = i * LAYER_WIDTH / 5 + 50
+        for grow, shade in ((0, color), (-10, glass)):
+            _rect(layer, shade, x - grow, 150 - grow, 130 + 2 * grow, 290 + 2 * grow, 60)
+        _polygon(layer, shine, [(x + 28, 330), (x + 78, 210), (x + 88, 216), (x + 38, 336)])
+
+
 _SCENES = {
+    "hotel": (_wallpaper, _twin_doors),
+    "storybook": (_castles, _book_trees),
+    "fair": (_big_wheel, _tents),
+    "harbour": (_waves, _masts),
+    "house": (_frames, _cracked_walls),
+    "mirrors": (_stars, _mirrors),
     "garden": (_hills, _rose_bushes),
     "clockwork": (_big_gears, _clock_towers),
     "wires": (_city, _phone_poles),

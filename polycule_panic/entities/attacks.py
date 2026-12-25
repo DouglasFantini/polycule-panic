@@ -56,6 +56,7 @@ class Projectile:
     label: str = ""                # a letter drawn on it (style "letter")
     mix_up: float = 0.0            # seconds it swaps a hero's left and right (see World.mix_up)
     deflectable: bool = False      # an enemy shot that a swing can bat back
+    on_hit: object = None          # an enemy shot may call on_hit(hero, world) when it lands
     owner: object = None           # the Hero who fired it (set by the World)
     already_hit: set[int] = field(default_factory=set)
     dead: bool = False

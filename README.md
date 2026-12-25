@@ -3,7 +3,7 @@
 A 2D run-and-gun platformer about four adventurers, two couples in one
 polycule, fighting their way through relationship dilemmas to find true love.
 
-The whole story is playable: four levels, four bosses and an ending, solo
+The whole story is playable: ten levels, ten bosses and an ending, solo
 or with up to four players. There is no art yet: every character is a
 coloured box, waiting for the concept artist (see `assets/sprites/`).
 The backgrounds and the music are placeholders made by code, too.
@@ -51,18 +51,45 @@ What works today:
   twelve hour-orbs with two free hours to slip through, and "reschedules"
   itself to the far side of the arena. At half health it is OVERBOOKED:
   two alarm clocks, faster, smaller free slots, double rings
-- **The Crossed Wires**, level 3: phone lines at dusk, a switchboard of
+- **The Honeymoon Suite**, level 3: a hotel where everything comes in twos.
+  **Clingers** run faster the further away you get (face one and stand still:
+  it calms down), **Bolters** run when chased (give them space: they come back)
+- **The Other Half**, its boss: two bodies on one thread that heal each other
+  while they are close. Lure one away, then hit the glowing knot
+- **Happily Ever After**, level 4: a storybook with a page where everybody
+  floats, and **Should** signs that drop on whoever walks underneath
+- **The Narrator**, its boss: a giant book that reads out rules ("And nobody
+  ever jumped."). It is only open to hits when you BREAK the rule. Below half
+  health it reads two that contradict each other
+- **The Crossed Wires**, level 5: phone lines at dusk, a switchboard of
   live static crossed on three poles, and a last stretch full of gossips
-- **Miscommunication**, the third boss ("said one thing, meant another"):
+- **Miscommunication**, its boss ("said one thing, meant another"):
   its static wave MIXES YOU UP (left and right swap for a few seconds), its
   speech bubbles ("Fine.", "K.") sting if they touch you but fly back as a
   heart that hurts it if you hit them (answer them!), and its wall of text
   comes low (jump it) or high (stay on the floor). At half health it starts
   SHOUTING: two gossips, faster, more bubbles, two walls in a row
-- **The Court of Opinion**, level 4 and the finale: a courthouse at night.
+- **The Unfair Fair**, level 6: fairground scales to cross (one pan sinks, the
+  other rises), **Tallies** that grow when one hero picks everything up,
+  **Triggers** that blow up near a fight, and **Shiny New Things** that make you
+  fast and blinkered
+- **The Scorekeeper**, its boss: every hit adds weight to the side it came from.
+  Too much on one side is armour; both sides full and level opens the ledger
+- **The Stormy Harbour**, level 7: it is dark, and cold away from the
+  lighthouses. Each one you reach warms you up
+- **The Undertow**, its boss: it pulls you in, then pushes you away. Keep to the
+  glowing middle distance, whatever it does, and its shell opens. In co-op, heroes
+  who stand together can't be dragged
+- **The House with Cracks**, level 8: crumbling floors, **Stonewallers** (hit one
+  and it shuts down, wait and the door opens) and **Fixers** (who shield everybody
+  but themselves)
+- **The Same Old Argument**, its boss: always the same attacks in the same order.
+  Its slam cracks the floor; mend a crack with the gold you knock out of it, and
+  the next slam on that spot stuns it
+- **The Court of Opinion**, level 9: a courthouse at night.
   Up the steps, past the pews of the public gallery and through a hall of
   pointed fingers, with every kind of enemy along the way
-- **Outside Judgment**, the final boss ("what will people think?"): a marble
+- **Outside Judgment**, its boss ("what will people think?"): a marble
   judge with too many eyes. Its SPOTLIGHT follows a hero, flickers, then
   glares down the whole column (step out of it, or, in co-op, STAND
   TOGETHER in it: two heroes in the light shatter it and fluster the boss).
@@ -70,10 +97,17 @@ What works today:
   sting until one hit shakes them off, and its VERDICT gavel sends a
   shockwave both ways. At half health THE CROWD TURNS: two gossips, two
   spotlights, more labels, two slams
-- **The ending**: beat Outside Judgment and the story closes on the four
+- **The Hall of Mirrors**, level 10 and the finale, with a bit of everything
+- **The Inner Critic**, the final boss: your own shadow. It copies your moves and
+  attacks a moment later (one shadow per player in co-op). At the end it kneels,
+  and the last move is not a hit: go and stand close to it
+- **Bosses are heard, not just beaten**: each one shrinks and says what it needed
+  all along. Two heroes standing close and quiet for a few seconds **check in**
+  and heal a little, and new checkpoints say something kind
+- **The ending**: hug the Inner Critic and the story closes on the four
   heroes, together
-- **Ghosters** (levels 3 and 4) are almost invisible until they lunge, and
-  **Gatekeepers** (level 4) block every hit from the front: dash through and
+- **Ghosters** are almost invisible until they lunge, and
+  **Gatekeepers** block every hit from the front: dash through and
   hit them from behind, or smash the guard with a heavy blow
 - **Endless Panic**: one arena, wave after wave, a story boss every fifth
   wave. Beating one heals everybody, brings back anyone who is out and adds a
@@ -188,6 +222,7 @@ polycule_panic/
   menus.py         title, options, controls, pause and game over screens
   ui.py            what every menu shares: colours, lists, button prompts, mouse
   hud.py           health, lives, combo, level map, boss bar, announcements
+  banter.py        kind words at checkpoints
   campaign.py      the order of the levels, their names and colours
   waves.py         Endless Panic: which enemies come, and when
   backdrop.py      the shapes behind the levels (or a background PNG)
@@ -217,9 +252,16 @@ polycule_panic/
     gatekeeper.py  the gatekeeper: blocks hits from the front
     pickups.py     hearts and stray love letters
     boss.py        Boss base class, and Jealousy: a state machine
-    scheduling.py  Scheduling, the level 2 boss
-    communication.py Miscommunication, the level 3 boss, and its speech bubbles
-    judgment.py    Outside Judgment, the final boss: spotlights, labels, gavel
+    scheduling.py  Scheduling
+    communication.py Miscommunication, and its speech bubbles
+    judgment.py    Outside Judgment: spotlights, labels, gavel
+    other_half.py, narrator.py, scorekeeper.py, undertow.py,
+    same_old_argument.py, inner_critic.py    the later bosses, one file each
+    attachment.py  the clinger and the bolter: they react to your distance
+    habits.py      fixer, should, tally, trigger, stonewaller
+    platforms.py   crumbling floors and scale pans
+    lighthouse.py  the dark, the cold, and the lamps that help
+    check_in.py    two quiet heroes close together heal a little
 levels/            level files: draw levels with letters in a text editor
 assets/sprites/    drop PNGs here to replace the boxes (see its README)
 assets/sounds/     drop .ogg files here to replace the beeps (see its README)
@@ -295,7 +337,7 @@ ActionState per player and doesn't know what a gamepad is.
 6. Give the gossip a new trick, like diving at you when it's hurt.
 7. Give Endless Panic a new monster: write an `Enemy`, then add it to `SHOP`
    in `waves.py` with a price.
-8. Add a fifth level: draw `levels/<name>.txt`, add a `LevelInfo` to
+8. Add another level: draw `levels/<name>.txt`, add a `LevelInfo` to
    `campaign.py`. For a new boss, subclass `Boss`, give it a letter in
    `level.py` and add it to `BOSSES` in `world.py`.
 
