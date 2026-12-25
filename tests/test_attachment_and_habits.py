@@ -177,7 +177,7 @@ def stand(world, frames):
 
 
 def test_standing_together_heals_once_per_checkpoint():
-    world = World(parse_level(FLAT_ARENA), [ROOK, WREN])
+    world = World(parse_level(FLAT_ARENA), [ROOK, WREN], expanded=True)
     stand(world, 30)
     world.heroes[0].hp -= 3
     stand(world, 150)
@@ -205,7 +205,7 @@ def test_praise_is_about_somebody_else():
 
 def test_a_beaten_boss_says_what_it_needed():
     level = "X..|.......................X\n" * 7 + "XP.|.C...............B.....X\n" + "X" * 28
-    world = World(parse_level(level), ROOK)
+    world = World(parse_level(level), ROOK, expanded=True)
     walk_into_arena(world)
     world.boss.hp = 0
     run(world, 30)

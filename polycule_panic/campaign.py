@@ -1,8 +1,13 @@
 """The order of the levels, and what makes each one look different.
 
+There are two modes. STANDARD is the original four-level game. EXPANDED has all
+ten levels, the newer enemies and bosses, and a few new rules (see
+World.expanded). Endless Panic comes in both flavours, too.
+
 Adding a level is two steps:
   1. draw it in levels/<file>.txt (see level.py for the letters)
-  2. add a LevelInfo to LEVELS below
+  2. add a LevelInfo to EXPANDED_LEVELS below (and its file to STANDARD, if
+     it belongs in the standard game as well)
 
 Beating a level's boss takes you to the next one in the list. Beating
 the last one (the finale) plays the ending (ending.py).
@@ -39,7 +44,7 @@ class LevelInfo:
     signs: tuple[str, ...] = ()
 
 
-LEVELS: list[LevelInfo] = [
+EXPANDED_LEVELS: list[LevelInfo] = [
     LevelInfo(
         file="garden_of_thorns",
         name="The Garden of Thorns",
@@ -224,6 +229,15 @@ LEVELS: list[LevelInfo] = [
     ),
 ]
 
+# The standard story is a shorter walk through the same places.
+STANDARD = ("garden_of_thorns", "clockwork_calendar", "crossed_wires", "court_of_opinion")
+LEVELS: list[LevelInfo] = [info for info in EXPANDED_LEVELS if info.file in STANDARD]
+
+
+def levels(expanded: bool = False) -> list[LevelInfo]:
+    """The story of the mode you are playing, in order."""
+    return EXPANDED_LEVELS if expanded else LEVELS
+
 
 # Not part of the story, so not in LEVELS: Endless Panic (see waves.py).
 ENDLESS = LevelInfo(
@@ -241,27 +255,31 @@ ENDLESS = LevelInfo(
 
 
 def level_info(file: str) -> LevelInfo:
-    for info in (*LEVELS, ENDLESS):
+    for info in (*EXPANDED_LEVELS, ENDLESS):
         if info.file == file:
             return info
     return LevelInfo(file=file, name=file, win_line="Level clear")
 
 
-def next_level(file: str) -> LevelInfo | None:
+def next_level(file: str, expanded: bool = False) -> LevelInfo | None:
     """The level after `file`, or None if it was the last one."""
-    files = [info.file for info in LEVELS]
+    story = levels(expanded)
+    files = [info.file for info in story]
     if file not in files:
         return None
     index = files.index(file) + 1
-    return LEVELS[index] if index < len(LEVELS) else None
+    return story[index] if index < len(story) else None
 
 
-def unlocked_levels(cleared: dict[str, int]) -> list[LevelInfo]:
-    """The levels a team may start from: the first one, every level
-    already beaten, and the one right after each beaten level."""
+def unlocked_levels(cleared: dict[str, int], expanded: bool = False) -> list[LevelInfo]:
+    """The levels a team may start from: every level already beaten, and the
+    first one that isn't. (A level beaten in one mode counts in the other.)"""
     unlocked = []
-    for i, info in enumerate(LEVELS):
-        before = LEVELS[i - 1].file if i > 0 else None
-        if i == 0 or cleared.get(info.file) or (before and cleared.get(before)):
+    found_new = False
+    for info in levels(expanded):
+        if cleared.get(info.file):
             unlocked.append(info)
+        elif not found_new:
+            unlocked.append(info)
+            found_new = True
     return unlocked

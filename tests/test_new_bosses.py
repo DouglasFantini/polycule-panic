@@ -3,7 +3,7 @@
 import pygame
 import pytest
 
-from polycule_panic.campaign import LEVELS, level_info, next_level
+from polycule_panic.campaign import EXPANDED_LEVELS, level_info, next_level
 from polycule_panic.entities.boss import LastWords
 from polycule_panic.entities.inner_critic import DELAY, InnerCritic
 from polycule_panic.entities.narrator import RULES, Narrator
@@ -35,7 +35,7 @@ def _pygame():
 
 def fight(level, heroes=("Rook",)):
     """The boss is awake, the heroes stand just inside the gate and can't die."""
-    world = World(load_level(level), [hero_def(name) for name in heroes])
+    world = World(load_level(level), [hero_def(name) for name in heroes], expanded=True)
     for hero in world.heroes:
         hero.teleport((world.gate.right + 90, world.level.boss_spawn[1]))
         hero.hp = 10_000
@@ -62,11 +62,11 @@ def test_level_has_its_boss_and_tidy_rows(file):
     assert level_info(file).theme.backdrop
 
 
-def test_the_story_runs_through_all_ten_levels():
-    file, seen = LEVELS[0].file, []
+def test_the_expanded_story_runs_through_all_ten_levels():
+    file, seen = EXPANDED_LEVELS[0].file, []
     while file:
         seen.append(file)
-        following = next_level(file)
+        following = next_level(file, expanded=True)
         file = following.file if following else None
     assert len(seen) == 10 and seen[-1] == "hall_of_mirrors" and set(NEW_LEVELS) <= set(seen)
 

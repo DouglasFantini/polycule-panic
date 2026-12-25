@@ -122,8 +122,13 @@ class World:
         owned_notes: set[int] | None = None,     # love letters found on earlier visits
         waves: WaveDirector | None = None,       # endless mode (waves.py)
         bookmark: Bookmark | None = None,        # continue from a checkpoint
+        expanded: bool = False,                  # the expanded mode's extra rules, see below
     ):
         self.level = level
+        # The expanded mode adds three things to every level: beaten bosses say
+        # their last words, teammates can check in with each other, and heroes
+        # say something kind at checkpoints. The rest is in the level files.
+        self.expanded = expanded
         self.theme = theme or Theme()
         self.space = physics.create_space()
         for r in level.solids:
@@ -269,7 +274,7 @@ class World:
         self.effects = [e for e in self.effects if not getattr(e, "of_boss", False)]
         for hero in self.heroes:
             hero.wind = 0.0
-        if self.boss is not None and self.boss.LAST_WORDS:
+        if self.expanded and self.boss is not None and self.boss.LAST_WORDS:
             self.add_effect(LastWords(self.boss, self.floor_under(self.boss.rect)))
         self.check_in.refresh()
         if self.waves is not None:
@@ -441,7 +446,8 @@ class World:
             platform.update(dt, self)
         if self.level.pages:
             self._turn_pages()
-        self.check_in.update(dt, self)
+        if self.expanded:
+            self.check_in.update(dt, self)
         if self.lighthouses is not None:
             self.lighthouses.update(dt, self)
 
@@ -700,7 +706,7 @@ class World:
         self.revive_out_heroes()
         self.check_in.refresh()
         self.add_effect(FloatingText("Checkpoint!", flag.midtop, 28))
-        if not (self.gate and flag.left >= self.gate.right):   # no small talk in the boss arena
+        if self.expanded and not (self.gate and flag.left >= self.gate.right):   # no small talk in the boss arena
             speaker = speaker or self.hero
             line = banter.praise(speaker.hero_def.key, [h.hero_def.key for h in self.heroes])
             self.add_effect(FloatingText(f'"{line}"', flag.move(0, -26).midtop, 26, (240, 235, 245), lifetime=3.0))
@@ -793,7 +799,8 @@ class World:
             _draw_enemy_projectile(surface, p, cam.apply(p.rect))
         for effect in self.effects:
             effect.draw(surface, cam)
-        self.check_in.draw(surface, cam)
+        if self.expanded:
+            self.check_in.draw(surface, cam)
         if self.lighthouses is not None:
             self.lighthouses.draw(surface, cam, self)
         dazzled = max(h.shiny_timer for h in self.heroes)

@@ -36,8 +36,7 @@ def test_waves_follow_each_other_and_bosses_come_every_five():
     world = endless_world()
     lives = world.lives
     bosses = []
-    rounds = waves.BOSS_EVERY * len(waves.BOSSES)
-    for number in range(1, rounds + 1):
+    for number in range(1, 21):
         world.waves.timer = 0
         run(world, 12)   # a beaten boss freezes the action for a moment first
         assert world.waves.wave == number
@@ -45,8 +44,8 @@ def test_waves_follow_each_other_and_bosses_come_every_five():
             bosses.append(type(world.boss))
         beat_wave_in_progress(world)
     assert bosses == list(waves.BOSSES)
-    assert world.waves.bosses_beaten == len(waves.BOSSES) and world.lives >= lives + len(waves.BOSSES)
-    assert world.waves.waves_survived == rounds and not world.won
+    assert world.waves.bosses_beaten == 4 and world.lives >= lives + 4
+    assert world.waves.waves_survived == 20 and not world.won
 
 
 def beat_wave_in_progress(world):

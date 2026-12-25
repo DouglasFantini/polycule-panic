@@ -68,13 +68,13 @@ def run_team(world, frames, held=()):
 
 # --- The level ---------------------------------------------------------------
 
-def test_the_court_has_outside_judgment_and_leads_to_the_mirrors():
+def test_level_four_is_the_finale_with_outside_judgment():
     world = World(load_level("court_of_opinion"), hero_def("Wren"))
     assert isinstance(world.boss, OutsideJudgment)
     kinds = {type(e).__name__ for e in world.enemies}
-    assert {"Imp", "Gossip", "Alarm"} <= kinds
-    assert next_level("house_with_cracks").file == "court_of_opinion"
-    assert next_level("court_of_opinion").file == LEVELS[-1].file == "hall_of_mirrors"
+    assert {"Imp", "Gossip", "Alarm"} <= kinds  # a last tour of every enemy
+    assert next_level("crossed_wires").file == "court_of_opinion"
+    assert LEVELS[-1].file == "court_of_opinion"
 
 
 def test_level_four_rows_are_all_the_same_width():

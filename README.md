@@ -3,9 +3,13 @@
 A 2D run-and-gun platformer about four adventurers, two couples in one
 polycule, fighting their way through relationship dilemmas to find true love.
 
-The whole story is playable: ten levels, ten bosses and an ending, solo
-or with up to four players. There is no art yet: every character is a
-coloured box, waiting for the concept artist (see `assets/sprites/`).
+The whole story is playable, solo or with up to four players, in two modes.
+**Standard** is the original game: four levels, four bosses and an ending.
+**Expanded** is the longer one: ten levels, ten bosses, more enemies and a few
+new rules. The "Mode" row on the title screen switches between them.
+
+There is no art yet: every character is a coloured box, waiting for the
+concept artist (see `assets/sprites/`).
 The backgrounds and the music are placeholders made by code, too.
 What works today:
 
@@ -51,17 +55,7 @@ What works today:
   twelve hour-orbs with two free hours to slip through, and "reschedules"
   itself to the far side of the arena. At half health it is OVERBOOKED:
   two alarm clocks, faster, smaller free slots, double rings
-- **The Honeymoon Suite**, level 3: a hotel where everything comes in twos.
-  **Clingers** run faster the further away you get (face one and stand still:
-  it calms down), **Bolters** run when chased (give them space: they come back)
-- **The Other Half**, its boss: two bodies on one thread that heal each other
-  while they are close. Lure one away, then hit the glowing knot
-- **Happily Ever After**, level 4: a storybook with a page where everybody
-  floats, and **Should** signs that drop on whoever walks underneath
-- **The Narrator**, its boss: a giant book that reads out rules ("And nobody
-  ever jumped."). It is only open to hits when you BREAK the rule. Below half
-  health it reads two that contradict each other
-- **The Crossed Wires**, level 5: phone lines at dusk, a switchboard of
+- **The Crossed Wires**, level 3: phone lines at dusk, a switchboard of
   live static crossed on three poles, and a last stretch full of gossips
 - **Miscommunication**, its boss ("said one thing, meant another"):
   its static wave MIXES YOU UP (left and right swap for a few seconds), its
@@ -69,24 +63,7 @@ What works today:
   heart that hurts it if you hit them (answer them!), and its wall of text
   comes low (jump it) or high (stay on the floor). At half health it starts
   SHOUTING: two gossips, faster, more bubbles, two walls in a row
-- **The Unfair Fair**, level 6: fairground scales to cross (one pan sinks, the
-  other rises), **Tallies** that grow when one hero picks everything up,
-  **Triggers** that blow up near a fight, and **Shiny New Things** that make you
-  fast and blinkered
-- **The Scorekeeper**, its boss: every hit adds weight to the side it came from.
-  Too much on one side is armour; both sides full and level opens the ledger
-- **The Stormy Harbour**, level 7: it is dark, and cold away from the
-  lighthouses. Each one you reach warms you up
-- **The Undertow**, its boss: it pulls you in, then pushes you away. Keep to the
-  glowing middle distance, whatever it does, and its shell opens. In co-op, heroes
-  who stand together can't be dragged
-- **The House with Cracks**, level 8: crumbling floors, **Stonewallers** (hit one
-  and it shuts down, wait and the door opens) and **Fixers** (who shield everybody
-  but themselves)
-- **The Same Old Argument**, its boss: always the same attacks in the same order.
-  Its slam cracks the floor; mend a crack with the gold you knock out of it, and
-  the next slam on that spot stuns it
-- **The Court of Opinion**, level 9: a courthouse at night.
+- **The Court of Opinion**, level 4 and the finale: a courthouse at night.
   Up the steps, past the pews of the public gallery and through a hall of
   pointed fingers, with every kind of enemy along the way
 - **Outside Judgment**, its boss ("what will people think?"): a marble
@@ -97,14 +74,7 @@ What works today:
   sting until one hit shakes them off, and its VERDICT gavel sends a
   shockwave both ways. At half health THE CROWD TURNS: two gossips, two
   spotlights, more labels, two slams
-- **The Hall of Mirrors**, level 10 and the finale, with a bit of everything
-- **The Inner Critic**, the final boss: your own shadow. It copies your moves and
-  attacks a moment later (one shadow per player in co-op). At the end it kneels,
-  and the last move is not a hit: go and stand close to it
-- **Bosses are heard, not just beaten**: each one shrinks and says what it needed
-  all along. Two heroes standing close and quiet for a few seconds **check in**
-  and heal a little, and new checkpoints say something kind
-- **The ending**: hug the Inner Critic and the story closes on the four
+- **The ending**: beat Outside Judgment and the story closes on the four
   heroes, together
 - **Ghosters** are almost invisible until they lunge, and
   **Gatekeepers** block every hit from the front: dash through and
@@ -133,6 +103,49 @@ What works today:
   to a file on the desktop (`%APPDATA%/PolyculePanic/save.json` on
   Windows, `~/.local/share/polycule-panic/save.json` elsewhere) and to
   localStorage in the browser
+
+### The expanded mode
+
+Everything above, with these levels in between (Crossed Wires becomes level 5 and
+the Court of Opinion level 9), and all of its enemies and bosses in Endless Panic
+as well. Upgrades, letters and medals are shared by both modes; Endless Panic
+records are kept apart. In code, `World.expanded` switches the extra rules and
+`campaign.levels(expanded)` gives the story.
+
+- **The Honeymoon Suite**, level 3: a hotel where everything comes in twos.
+  **Clingers** run faster the further away you get (face one and stand still:
+  it calms down), **Bolters** run when chased (give them space: they come back)
+- **The Other Half**, its boss: two bodies on one thread that heal each other
+  while they are close. Lure one away, then hit the glowing knot
+- **Happily Ever After**, level 4: a storybook with a page where everybody
+  floats, and **Should** signs that drop on whoever walks underneath
+- **The Narrator**, its boss: a giant book that reads out rules ("And nobody
+  ever jumped."). It is only open to hits when you BREAK the rule. Below half
+  health it reads two that contradict each other
+- **The Unfair Fair**, level 6: fairground scales to cross (one pan sinks, the
+  other rises), **Tallies** that grow when one hero picks everything up,
+  **Triggers** that blow up near a fight, and **Shiny New Things** that make you
+  fast and blinkered
+- **The Scorekeeper**, its boss: every hit adds weight to the side it came from.
+  Too much on one side is armour; both sides full and level opens the ledger
+- **The Stormy Harbour**, level 7: it is dark, and cold away from the
+  lighthouses. Each one you reach warms you up
+- **The Undertow**, its boss: it pulls you in, then pushes you away. Keep to the
+  glowing middle distance, whatever it does, and its shell opens. In co-op, heroes
+  who stand together can't be dragged
+- **The House with Cracks**, level 8: crumbling floors, **Stonewallers** (hit one
+  and it shuts down, wait and the door opens) and **Fixers** (who shield everybody
+  but themselves)
+- **The Same Old Argument**, its boss: always the same attacks in the same order.
+  Its slam cracks the floor; mend a crack with the gold you knock out of it, and
+  the next slam on that spot stuns it
+- **The Hall of Mirrors**, level 10 and the finale, with a bit of everything
+- **The Inner Critic**, the final boss: your own shadow. It copies your moves and
+  attacks a moment later (one shadow per player in co-op). At the end it kneels,
+  and the last move is not a hit: go and stand close to it
+- **Bosses are heard, not just beaten**: each one shrinks and says what it needed
+  all along. Two heroes standing close and quiet for a few seconds **check in**
+  and heal a little, and new checkpoints say something kind
 
 ## Run it
 
@@ -338,7 +351,7 @@ ActionState per player and doesn't know what a gamepad is.
 7. Give Endless Panic a new monster: write an `Enemy`, then add it to `SHOP`
    in `waves.py` with a price.
 8. Add another level: draw `levels/<name>.txt`, add a `LevelInfo` to
-   `campaign.py`. For a new boss, subclass `Boss`, give it a letter in
+   `EXPANDED_LEVELS` in `campaign.py`. For a new boss, subclass `Boss`, give it a letter in
    `level.py` and add it to `BOSSES` in `world.py`.
 
 ## Next steps (not built yet)
