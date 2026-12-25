@@ -62,6 +62,47 @@ beep on the next run. No code change needed.
 | `guard_break.ogg` | a gatekeeper's guard is smashed |
 | `ghost_appear.ogg` | a ghoster fades in, about to lunge |
 | `wave_start.ogg` | a new wave begins in Endless Panic |
+| `clinger_calm.ogg` | a clinger calms down because you faced it |
+| `bolter_throw.ogg` | a bolter throws an excuse |
+| `bolter_spook.ogg` | a curious bolter gets scared again |
+| `fixer_help.ogg` | a fixer shields another enemy |
+| `fixer_burnout.ogg` | a fixer runs out of energy |
+| `should_shake.ogg` | a SHOULD sign shakes, about to drop |
+| `should_slam.ogg` | a SHOULD sign hits the floor |
+| `should_flip.ogg` | a SHOULD sign flips to COULD |
+| `tally_grow.ogg` | a tally counts something and grows |
+| `tally_shrink.ogg` | a tally shrinks because the team shared |
+| `trigger_fuse.ogg` | a trigger turns red, about to blow |
+| `stonewall_up.ogg` | a stonewaller turns into a wall |
+| `stonewall_open.ogg` | a stonewaller opens its door |
+| `shiny.ogg` | a hero picks up a shiny new thing |
+| `check_in.ogg` | two heroes who stood together heal |
+| `floor_crack.ogg` | a crumbling floor starts to shake |
+| `floor_fall.ogg` | a crumbling floor falls |
+| `lamp_lit.ogg` | a hero reaches a new lamp in the dark |
+| `half_waltz.ogg` | The Other Half starts to waltz |
+| `half_taut.ogg` | the thread between the two halves is stretched tight |
+| `half_snap.ogg` | the thread snaps |
+| `half_heal.ogg` | the halves are together and heal each other |
+| `half_tether.ogg` | a thread catches a hero |
+| `tide_pull.ogg` | The Undertow pulls everyone in |
+| `tide_push.ogg` | The Undertow pushes everyone away |
+| `tide_open.ogg` | The Undertow trusts you: its lantern opens |
+| `tale_rule.ogg` | The Narrator reads out a new rule |
+| `tale_broken.ogg` | a hero breaks one of The Narrator's rules |
+| `tale_ink.ogg` | The Narrator's ink falls |
+| `page_turn.ogg` | the page turns: new rules |
+| `score_coin.ogg` | The Scorekeeper throws receipts |
+| `score_pan.ogg` | one of The Scorekeeper's pans slams down |
+| `score_even.ogg` | the scales are level and the ledger opens |
+| `argue_door.ogg` | The Same Old Argument slams a door |
+| `argue_plates.ogg` | The Same Old Argument throws plates |
+| `argue_steam.ogg` | the cracks in the floor burst open |
+| `gold_mend.ogg` | a crack in the floor is mended with gold |
+| `critic_speak.ogg` | The Inner Critic says something unkind |
+| `critic_copy.ogg` | a shadow copies a hero's attack |
+| `critic_kneel.ogg` | a shadow has no fight left in it |
+| `hug.ogg` | a hero hugs their shadow |
 | `checkpoint.ogg` | a checkpoint flag is reached |
 | `menu_move.ogg` | moving between choices in a menu |
 | `menu_select.ogg` | confirming a choice in a menu |

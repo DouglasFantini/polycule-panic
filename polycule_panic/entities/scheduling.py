@@ -50,6 +50,7 @@ class Scheduling(Boss):
     MAX_HP = 50
     BAR_COLOR = (120, 150, 230)
     BANNER_COLOR = (150, 180, 255)
+    LAST_WORDS = "I just wanted a little of your time."
     DEFEAT_LINES = (
         "Scheduling only wanted everyone to have enough time together.",
         "It pencils in a date night for all four of you, then takes a nap.",

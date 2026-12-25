@@ -1,6 +1,7 @@
 """Bosses: the shared Boss base class, and Jealousy (Garden of Thorns).
 
-Scheduling, the second boss, lives in entities/scheduling.py.
+Every other boss has a file of its own in this folder. When a boss falls it
+isn't destroyed: it shrinks and says what it needed all along (LastWords).
 
 The boss is a STATE MACHINE: it is always in exactly one state, and each
 state decides what it does and which state comes next. Reading the
@@ -29,6 +30,7 @@ import pygame
 from polycule_panic import art, audio, physics, settings
 from polycule_panic.entities.attacks import Projectile
 from polycule_panic.entities.enemy import Enemy, Imp, draw_heart
+from polycule_panic.entities.superpowers import Effect
 
 if TYPE_CHECKING:
     from polycule_panic.camera import Camera
@@ -47,6 +49,7 @@ class Boss(Enemy):
     BAR_COLOR = (110, 200, 90)       # health bar at the bottom of the screen
     BANNER_COLOR = (150, 230, 120)   # its name, when the fight starts
     DEFEAT_LINES: tuple[str, ...] = ()
+    LAST_WORDS = ""                  # what it needed all along, said when it falls
     MUSIC = "boss_jealousy"          # its fight music, see audio.py
     CONTACT_DAMAGE = 1
     DROPS_HEARTS = False
@@ -99,8 +102,40 @@ class Boss(Enemy):
         self.timer = timer
 
 
+class LastWords(Effect):
+    """A beaten boss, small and calm now, saying the one honest line."""
+
+    def __init__(self, boss: Boss, floor: float):
+        super().__init__(4.0)
+        self.boss, self.floor = boss, floor
+        self.start = boss.rect
+        self.age = 0.0
+
+    def update(self, dt: float, world: World) -> None:
+        super().update(dt, world)
+        self.age += dt
+
+    def draw(self, surface: pygame.Surface, camera: Camera) -> None:
+        shrink = min(1.0, self.age / 0.6)
+        size = max(self.boss.SIZE)
+        scale = 1 + (34 / size - 1) * shrink
+        w, h = (max(8, round(side * scale)) for side in self.boss.SIZE)
+        rect = pygame.Rect(0, 0, w, h)
+        rect.midbottom = (self.start.centerx, round(self.start.bottom + (self.floor - self.start.bottom) * shrink))
+        screen = camera.apply(rect)
+        surface.blit(pygame.transform.scale(art.get_sprite(self.boss.SPRITE, self.boss.SIZE, self.boss.COLOR, ""), (w, h)), screen)
+        if self.age > 0.5:
+            label = art.text(self.boss.LAST_WORDS, 28, (255, 240, 225))
+            box = label.get_rect(midbottom=(screen.centerx, screen.top - 18)).inflate(24, 14)
+            box.clamp_ip(surface.get_rect().inflate(-20, -20))
+            pygame.draw.rect(surface, (40, 34, 50), box, border_radius=10)
+            pygame.draw.rect(surface, (255, 190, 210), box, 2, border_radius=10)
+            surface.blit(label, label.get_rect(center=box.center))
+
+
 class Jealousy(Boss):
     NAME = "Jealousy"
+    LAST_WORDS = "I thought you'd forget me."
     SUBTITLE = "the green-eyed heart"
     SPRITE = "jealousy"
     SIZE = (88, 112)

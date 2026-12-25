@@ -21,12 +21,15 @@ from typing import TYPE_CHECKING
 import pygame
 
 from polycule_panic import audio, settings
+from polycule_panic.entities.attachment import Bolter, Clinger
 from polycule_panic.entities.boss import Boss, Jealousy
 from polycule_panic.entities.communication import Miscommunication
 from polycule_panic.entities.enemy import Alarm, Enemy, Gossip, Imp
 from polycule_panic.entities.gatekeeper import Gatekeeper
 from polycule_panic.entities.ghoster import Ghoster
+from polycule_panic.entities.habits import Fixer, Should, Stonewaller, Tally, Trigger
 from polycule_panic.entities.judgment import OutsideJudgment
+from polycule_panic.entities.pickups import Shiny
 from polycule_panic.entities.scheduling import Scheduling
 from polycule_panic.entities.superpowers import Effect
 
@@ -44,6 +47,7 @@ BOSS_HEALTH_PER_LAP = 0.35   # ...and gains this much each time round all four
 BUDGET = 3.0
 BUDGET_PER_WAVE = 1.4
 BUDGET_PER_EXTRA_HERO = 0.45
+SHINY_CHANCE = 0.25          # how often a wave brings a Shiny New Thing along
 
 
 # kind: (price, first wave it may appear in, does it fly?)
@@ -53,6 +57,13 @@ SHOP: dict[type[Enemy], tuple[int, int, bool]] = {
     Alarm: (2, 3, False),
     Ghoster: (3, 4, True),
     Gatekeeper: (4, 6, False),
+    Clinger: (2, 2, False),
+    Bolter: (2, 3, False),
+    Tally: (2, 4, False),
+    Trigger: (2, 5, False),
+    Should: (3, 6, True),
+    Stonewaller: (3, 7, False),
+    Fixer: (3, 8, False),
 }
 
 
@@ -99,6 +110,8 @@ class WaveDirector:
             self._send_boss(world)
         else:
             self.queue = self.shop(len(world.heroes))
+            if self.wave > 2 and random.random() < SHINY_CHANCE and not any(isinstance(p, Shiny) for p in world.pickups):
+                world.pickups.append(Shiny(random.choice(world.level.gossip_spawns), comes_back=False))
 
     def shop(self, players: int) -> list[type[Enemy]]:
         """Spend this wave's budget. Always buys something."""

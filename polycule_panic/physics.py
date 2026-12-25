@@ -57,13 +57,17 @@ def create_character_body(
     """
     body = pymunk.Body(mass, float("inf"))
     body.position = position
-    w, h = size
-    # A tiny corner radius stops the box from catching on tile seams.
-    shape = pymunk.Poly.create_box(body, (w, h), radius=1)
-    shape.friction = 0.0
-    shape.filter = shape_filter
+    shape = character_shape(body, size, shape_filter)
     space.add(body, shape)
     return body, shape
+
+
+def character_shape(body: pymunk.Body, size: tuple[float, float], shape_filter: pymunk.ShapeFilter) -> pymunk.Shape:
+    # A tiny corner radius stops the box from catching on tile seams.
+    shape = pymunk.Poly.create_box(body, size, radius=1)
+    shape.friction = 0.0
+    shape.filter = shape_filter
+    return shape
 
 
 def is_on_ground(body: pymunk.Body) -> bool:
