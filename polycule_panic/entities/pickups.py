@@ -4,6 +4,8 @@ Heart        dropped by some enemies when the team is hurt. Heals 1.
 LoveNote     a stray letter lost in a level (letter L in the level file).
              Each one is worth a love letter the first time you beat the
              level with it in your pocket (see upgrades.award_clear).
+Shiny        a Shiny New Thing. Wonderful! You run much faster for a while,
+             and the edges of the screen disappear in a pink glow.
 
 Like attacks, pickups are plain rectangles, not pymunk bodies.
 """
@@ -15,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import art, audio
+from polycule_panic import art, audio, settings
 from polycule_panic.entities import particles
 from polycule_panic.entities.enemy import draw_heart
 
@@ -86,6 +88,7 @@ class Heart(Pickup):
             return False   # leave it for a teammate who needs it
         hero.hp += 1
         audio.play("heart_pickup")
+        world.picked_up(hero)
         world.add_effect(particles.FloatingText("+1", hero.rect.midtop, 26, (255, 150, 180)))
         return True
 
@@ -108,6 +111,7 @@ class LoveNote(Pickup):
     def touch(self, hero: Hero, world: World) -> bool:
         world.notes_found.add(self.index)
         audio.play("note_found")
+        world.picked_up(hero)
         text = f"Love letter {len(world.notes_found)}/{len(world.level.notes)}"
         world.add_effect(particles.FloatingText(text, self.rect.midtop, 28, (255, 225, 140), lifetime=1.4))
         world.add_effect(particles.pop(self.rect.center, (255, 225, 140)))
@@ -119,6 +123,39 @@ class LoveNote(Pickup):
             surface.blit(art.get_sprite(self.SPRITE, self.SIZE, (255, 255, 255)), rect)
             return
         draw_envelope(surface, rect.inflate(-4, -8), faded=self.already_owned)
+
+
+class Shiny(Pickup):
+    COMES_BACK = 14.0     # seconds until there is another one
+
+    def __init__(self, position: tuple[float, float], comes_back: bool = True):
+        super().__init__(position)
+        self.comes_back = comes_back
+        self.away = 0.0
+
+    def update(self, dt: float, world: World) -> None:
+        self.away = max(0.0, self.away - dt)
+        if self.away <= 0:
+            super().update(dt, world)
+
+    def touch(self, hero: Hero, world: World) -> bool:
+        hero.shiny_timer = settings.SHINY_TIME
+        audio.play("shiny")
+        world.add_effect(particles.FloatingText("Ooh, shiny!", hero.rect.midtop, 28, (255, 190, 235)))
+        self.away = self.COMES_BACK
+        world.picked_up(hero)
+        return not self.comes_back
+
+    def draw(self, surface: pygame.Surface, camera: Camera) -> None:
+        if self.away > 0:
+            return
+        x, y = camera.apply_point(self.pos)
+        points = []
+        for i in range(10):    # a turning star
+            arm = pygame.Vector2(15 if i % 2 == 0 else 6, 0).rotate(self.age * 90 + i * 36)
+            points.append((x + arm.x, y + arm.y))
+        pygame.draw.polygon(surface, (255, 170, 225), points)
+        pygame.draw.polygon(surface, (255, 240, 250), points, 2)
 
 
 def draw_envelope(surface: pygame.Surface, rect: pygame.Rect, faded: bool = False) -> None:

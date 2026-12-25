@@ -10,12 +10,24 @@ missing, that part of the game is simply quiet.
 | `title.ogg` | title and hero select screens |
 | `garden_of_thorns.ogg` | the first level |
 | `clockwork_calendar.ogg` | the second level |
-| `crossed_wires.ogg` | the third level |
-| `court_of_opinion.ogg` | the fourth and final level |
+| `crossed_wires.ogg` | the fifth level |
+| `court_of_opinion.ogg` | the ninth level |
 | `boss_jealousy.ogg` | the Jealousy boss fight |
 | `boss_scheduling.ogg` | the Scheduling boss fight |
 | `boss_miscommunication.ogg` | the Miscommunication boss fight |
-| `boss_outside_judgment.ogg` | the Outside Judgment boss fight (the finale) |
+| `boss_outside_judgment.ogg` | the Outside Judgment boss fight |
+| `honeymoon_suite.ogg` | the third level |
+| `happily_ever_after.ogg` | the fourth level |
+| `unfair_fair.ogg` | the sixth level |
+| `stormy_harbour.ogg` | the seventh level |
+| `house_with_cracks.ogg` | the eighth level |
+| `hall_of_mirrors.ogg` | the tenth and last level |
+| `boss_other_half.ogg` | The Other Half boss fight |
+| `boss_undertow.ogg` | The Undertow boss fight |
+| `boss_narrator.ogg` | The Narrator boss fight |
+| `boss_scorekeeper.ogg` | The Scorekeeper boss fight |
+| `boss_same_old_argument.ogg` | The Same Old Argument boss fight |
+| `boss_inner_critic.ogg` | The Inner Critic boss fight (the finale) |
 | `endless_arena.ogg` | Endless Panic, between bosses |
 | `victory.ogg` | the win screen |
 | `ending.ogg` | the ending, after the final boss |

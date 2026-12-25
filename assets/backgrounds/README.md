@@ -8,8 +8,14 @@ matching name. It is picked up on the next run, with no code change.
 |-----------------|----------------|
 | `garden.png`    | The Garden of Thorns |
 | `clockwork.png` | The Clockwork Calendar |
+| `hotel.png`     | The Honeymoon Suite |
+| `storybook.png` | Happily Ever After |
 | `wires.png`     | The Crossed Wires |
+| `fair.png`      | The Unfair Fair |
+| `harbour.png`   | The Stormy Harbour |
+| `house.png`     | The House with Cracks |
 | `court.png`     | The Court of Opinion |
+| `mirrors.png`   | The Hall of Mirrors |
 | `hearts.png`    | The title screen and Endless Panic |
 
 - The picture is scaled to the height of the screen (540 px) and scrolls

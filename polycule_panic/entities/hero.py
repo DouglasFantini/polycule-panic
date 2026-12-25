@@ -61,6 +61,9 @@ class Hero:
         self.dash_direction = 1
         self.air_dash_ready = True   # refilled by touching the ground
         self.dodged_this_dash = False
+        self.wind = 0.0          # sideways push this frame, from a boss (set again every frame)
+        self.gravity = 1.0       # 0.5 = floaty (the World sets it, see World._turn_pages)
+        self.shiny_timer = 0.0   # > 0 while dazzled by a Shiny New Thing: fast, but blinkered
 
     # --- Handy read-only views -------------------------------------------
     @property
@@ -107,12 +110,16 @@ class Hero:
             self.hurt_timer -= dt  # knocked back: no steering for a moment
         else:
             self._move_horizontally(dt, actions)
+            self.wind = 0.0
             self._start_dash(actions, world)
             self._jump(actions, world)
         if self.dashing:
             self._dash(dt, world)
         else:
             self._apex_hang(dt, actions)
+            if self.gravity != 1.0 and not self.on_ground:
+                vx, vy = self.body.velocity   # give back part of the pull, as in _apex_hang
+                self.body.velocity = (vx, vy - settings.GRAVITY * (1 - self.gravity) * dt)
         self._correct_corners(dt, world)
         self.fall_speed = max(0.0, self.body.velocity.y)
         self.squash += (0.0 - self.squash) * min(1.0, 14 * dt)  # spring back to normal shape
@@ -140,12 +147,16 @@ class Hero:
 
         self.invulnerable_timer = max(0.0, self.invulnerable_timer - dt)
         self.dash_cooldown = max(0.0, self.dash_cooldown - dt)
+        self.shiny_timer = max(0.0, self.shiny_timer - dt)
 
     def _move_horizontally(self, dt: float, actions: ActionState) -> None:
         direction = actions.move_x
         if direction:
             self.facing = direction
         target = direction * self.hero_def.run_speed * self.weapon.move_multiplier
+        if self.shiny_timer > 0:
+            target *= settings.SHINY_SPEED
+        target += self.wind
         accel = GROUND_ACCEL if self.on_ground else AIR_ACCEL
 
         vx, vy = self.body.velocity

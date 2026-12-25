@@ -15,13 +15,28 @@ next run, with no code change.
 | `alarm.png`   | Alarm clock (enemy)   | 26 x 26           |
 | `ghoster.png` | Ghoster (enemy, drawn see-through while it hides) | 30 x 34 |
 | `gatekeeper.png` | Gatekeeper (enemy; the game draws its shield) | 34 x 48 |
+| `clinger.png` | Clinger (enemy; the game draws its reaching arms) | 28 x 28 |
+| `bolter.png`  | Bolter (enemy)        | 26 x 32           |
+| `fixer.png`   | Fixer (enemy)         | 28 x 32           |
+| `should.png`  | Should (flying signpost; the game writes the word) | 64 x 30 |
+| `tally.png`   | Tally (enemy, it grows) | 26 x 26         |
+| `trigger.png` | Trigger (enemy, a fuse) | 26 x 26         |
+| `stonewaller.png` | Stonewaller (30 x 32 walking, stretched to 38 x 78 as a wall) | 30 x 32 |
 | `love_note.png` | Stray love letter (pickup) | 30 x 26 |
 | `speech_bubble.png` | Miscommunication's speech bubble | 64 x 34 |
 | `label.png`   | Outside Judgment's thrown label | width varies x 24 (the word is drawn by the game only without a sprite) |
 | `jealousy.png`| Jealousy (boss 1)     | 88 x 112          |
 | `scheduling.png` | Scheduling (boss 2) | 96 x 104         |
 | `miscommunication.png` | Miscommunication (boss 3) | 96 x 108 |
-| `outside_judgment.png` | Outside Judgment (final boss) | 112 x 124 |
+| `other_half_a.png`, `other_half_b.png` | The Other Half (a pair) | 56 x 92 each |
+| `narrator.png` | The Narrator (a storybook) | 124 x 92 |
+| `scorekeeper.png` | The Scorekeeper (the game draws its scales) | 92 x 112 |
+| `undertow.png` | The Undertow (the game draws its lantern) | 118 x 104 |
+| `same_old_argument.png` | The Same Old Argument | 100 x 106 |
+| `outside_judgment.png` | Outside Judgment | 112 x 124 |
+
+The Inner Critic (the final boss) needs no picture: it is the hero's own
+sprite, darkened.
 
 Rules for now:
 - Draw the character **facing right**. The game flips it for facing left.

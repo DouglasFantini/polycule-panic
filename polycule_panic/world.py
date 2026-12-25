@@ -24,27 +24,40 @@ saved and replayed on the first frame after it, so no jump gets lost.
 
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 import pygame
 
-from polycule_panic import art, audio, backdrop, physics, settings
+from polycule_panic import art, audio, backdrop, banter, physics, settings
 from polycule_panic.camera import Camera
 from polycule_panic.campaign import Theme
 from polycule_panic.entities.attacks import Hitbox, Projectile
-from polycule_panic.entities.boss import Boss, Jealousy
+from polycule_panic.entities.attachment import Bolter, Clinger
+from polycule_panic.entities.boss import Boss, Jealousy, LastWords
+from polycule_panic.entities.check_in import CheckIn
 from polycule_panic.entities.communication import Miscommunication
 from polycule_panic.entities.enemy import Alarm, Enemy, Gossip, Imp
 from polycule_panic.entities.gatekeeper import Gatekeeper
 from polycule_panic.entities.ghoster import Ghoster
+from polycule_panic.entities.habits import Fixer, Should, Stonewaller, Tally, Trigger
 from polycule_panic.entities.hero import Hero
+from polycule_panic.entities.inner_critic import InnerCritic
 from polycule_panic.entities.judgment import OutsideJudgment
+from polycule_panic.entities.lighthouse import Lighthouses
+from polycule_panic.entities.narrator import Narrator
+from polycule_panic.entities.other_half import OtherHalf
 from polycule_panic.entities.particles import FloatingText, pop, sparks
-from polycule_panic.entities.pickups import Heart, LoveNote, Pickup
+from polycule_panic.entities.pickups import Heart, LoveNote, Pickup, Shiny
+from polycule_panic.entities.platforms import Crumble, Pan, Platform, ScalePair
+from polycule_panic.entities.same_old_argument import SameOldArgument
 from polycule_panic.entities.scheduling import Scheduling
+from polycule_panic.entities.scorekeeper import Scorekeeper
 from polycule_panic.entities.superpowers import Effect
+from polycule_panic.entities.undertow import Undertow
 from polycule_panic.heroes import HeroDef
 from polycule_panic.input import ActionState
 from polycule_panic.level import LevelData
@@ -56,6 +69,7 @@ VICTORY_DELAY = 2.5   # seconds between the boss falling and the win screen
 SIGN_RANGE = 90         # how close a hero must be to read a signpost
 DEFLECT_SPEED = 1.7     # a shot you bat back flies this much faster...
 DEFLECT_DAMAGE = 2      # ...and does this much damage
+LOW_GRAVITY = 0.5       # between two page turns, heroes fall this much slower
 LEFT_BEHIND_TIME = 1.5  # seconds a co-op hero may be off screen before catching up
 
 # Which boss each boss letter in a level file stands for (see level.py).
@@ -64,6 +78,24 @@ BOSSES: dict[str, type[Boss]] = {
     "S": Scheduling,
     "M": Miscommunication,
     "J": OutsideJudgment,
+    "1": OtherHalf,
+    "2": Undertow,
+    "3": Narrator,
+    "4": Scorekeeper,
+    "5": SameOldArgument,
+    "6": InnerCritic,
+}
+
+
+# And the same for the enemies in level.ENEMY_LETTERS.
+ENEMIES: dict[str, type[Enemy]] = {
+    "Q": Clinger,
+    "R": Bolter,
+    "F": Fixer,
+    "H": Should,
+    "Y": Tally,
+    "N": Trigger,
+    "W": Stonewaller,
 }
 
 
@@ -90,12 +122,23 @@ class World:
         owned_notes: set[int] | None = None,     # love letters found on earlier visits
         waves: WaveDirector | None = None,       # endless mode (waves.py)
         bookmark: Bookmark | None = None,        # continue from a checkpoint
+        expanded: bool = False,                  # the expanded mode's extra rules, see below
     ):
         self.level = level
+        # The expanded mode adds three things to every level: beaten bosses say
+        # their last words, teammates can check in with each other, and heroes
+        # say something kind at checkpoints. The rest is in the level files.
+        self.expanded = expanded
         self.theme = theme or Theme()
         self.space = physics.create_space()
         for r in level.solids:
             physics.add_static_box(self.space, r.x, r.y, r.width, r.height)
+
+        # Ground that moves (entities/platforms.py).
+        self.platforms: list[Platform] = [Crumble(self.space, r) for r in level.crumbles]
+        self.scales = [ScalePair(*(Pan(self.space, r) for r in pair)) for pair in level.pans]
+        for scale in self.scales:
+            self.platforms += scale.pans
 
         if isinstance(hero_defs, HeroDef):
             hero_defs = [hero_defs]
@@ -120,8 +163,12 @@ class World:
                 (Gatekeeper, level.gatekeeper_spawns),
             ):
                 self.enemies += [kind(self.space, pos) for pos in spawns]
+            self.enemies += [ENEMIES[letter](self.space, pos) for letter, pos in level.enemy_spawns]
             if level.boss_spawn is not None:
-                self.set_boss(BOSSES[level.boss_letter](self.space, level.boss_spawn))
+                kind = BOSSES[level.boss_letter]
+                x, y = level.boss_spawn
+                feet = y + settings.TILE_SIZE / 2 - 1    # standing on the tile's floor
+                self.set_boss(kind(self.space, (x, feet - kind.SIZE[1] / 2)))
 
         self.hitboxes: list[Hitbox] = []
         self.projectiles: list[Projectile] = []
@@ -133,7 +180,10 @@ class World:
             LoveNote(pos, i, already_owned=i in (owned_notes or ()))
             for i, pos in enumerate(level.notes) if i not in self.notes_found
         ]
+        self.pickups += [Shiny(pos) for pos in level.shinies]
         self.signs = signs
+        self.check_in = CheckIn()
+        self.lighthouses = Lighthouses(level.lamps, len(self.heroes)) if level.lamps else None
         self.combo = 0          # hits landed without a pause or getting hurt
         self.combo_timer = 0.0
         self.best_combo = bookmark.best_combo if bookmark else 0
@@ -221,8 +271,25 @@ class World:
             enemy.remove_from(self.space)
         self.enemies.clear()
         self.enemy_projectiles.clear()
+        self.effects = [e for e in self.effects if not getattr(e, "of_boss", False)]
+        for hero in self.heroes:
+            hero.wind = 0.0
+        if self.expanded and self.boss is not None and self.boss.LAST_WORDS:
+            self.add_effect(LastWords(self.boss, self.floor_under(self.boss.rect)))
+        self.check_in.refresh()
         if self.waves is not None:
             self.boss = None  # the next one is a few waves away
+
+    def floor_under(self, rect: pygame.Rect) -> float:
+        """The top of the first solid thing below the middle of `rect`."""
+        below = [s.top for s in self.level.solids if s.left <= rect.centerx < s.right and s.top >= rect.centery]
+        return min(below, default=rect.bottom)
+
+    def picked_up(self, hero: Hero) -> None:
+        """A hero picked something up. Someone here keeps count of that..."""
+        for enemy in self.enemies:
+            if isinstance(enemy, Tally):
+                enemy.noticed(hero)
 
     def heal_team(self, amount: int) -> None:
         for hero in self.active_heroes:
@@ -255,9 +322,12 @@ class World:
 
     def solid_rects(self) -> list[pygame.Rect]:
         """Every rectangle the hero can't pass through right now."""
+        solids = self.level.solids
         if self.gate_closed and self.gate:
-            return self.level.solids + [self.gate]
-        return self.level.solids
+            solids = solids + [self.gate]
+        if self.platforms:
+            solids = solids + [p.rect for p in self.platforms if p.solid]
+        return solids
 
     def arena_bounds(self) -> tuple[float, float]:
         """Left and right edge of the boss arena, in world pixels."""
@@ -370,6 +440,17 @@ class World:
         if self.combo_timer <= 0:
             self.combo = 0
 
+        for scale in self.scales:
+            scale.update(dt, self)
+        for platform in self.platforms:
+            platform.update(dt, self)
+        if self.level.pages:
+            self._turn_pages()
+        if self.expanded:
+            self.check_in.update(dt, self)
+        if self.lighthouses is not None:
+            self.lighthouses.update(dt, self)
+
         # 1. Decide
         for i, hero in enumerate(self.heroes):
             if i in self.out:
@@ -420,6 +501,18 @@ class World:
 
         self.camera.follow(self._team_centre(), dt)
 
+    def _turn_pages(self) -> None:
+        """Between two page turns the rules are different: everyone floats."""
+        start, *rest = self.level.pages
+        end = rest[0] if rest else self.level.width
+        for hero in self.active_heroes:
+            gravity = LOW_GRAVITY if start < hero.position.x < end else 1.0
+            if gravity != hero.gravity:
+                hero.gravity = gravity
+                audio.play("page_turn")
+                text = "...and everybody floated." if gravity < 1 else "...and down they came."
+                self.add_effect(FloatingText(text, hero.rect.midtop, 28, (240, 220, 175), lifetime=1.6))
+
     def _keep_team_on_screen(self, dt: float) -> None:
         """Co-op: nobody walks off the edge of the screen, and anyone stuck
         off screen for a moment jumps back to a teammate."""
@@ -458,6 +551,11 @@ class World:
             self.camera.kick(2 * direction, 0)
             side = enemy.rect.midleft if direction > 0 else enemy.rect.midright
             self.add_effect(sparks(side, -direction, (255, 225, 140)))
+            return
+        if enemy.shield > 0:      # a Fixer got here first (habits.py)
+            enemy.shield -= 1
+            audio.play("block")
+            self.add_effect(sparks(enemy.rect.center, 0, (170, 255, 190)))
             return
         enemy.take_hit(damage, knockback)
         audio.play("enemy_hit")
@@ -559,15 +657,18 @@ class World:
                         hero.dodge(self)  # it flies right past
                         continue
                     p.dead = True
-                    if self._hurt_hero(hero, p.damage, p.pos.x) and p.mix_up:
-                        self.mix_up(hero, p.mix_up)
+                    if self._hurt_hero(hero, p.damage, p.pos.x):
+                        if p.mix_up:
+                            self.mix_up(hero, p.mix_up)
+                        if p.on_hit:
+                            p.on_hit(hero, self)
                     break
         self.enemy_projectiles = [p for p in self.enemy_projectiles if p.alive]
 
     def _hits_scenery(self, rect: pygame.Rect) -> bool:
         if self.gate_closed and rect.colliderect(self.gate):
             return True
-        return rect.collidelist(self.level.solids) != -1
+        return rect.collidelist(self.solid_rects()) != -1
 
     def _check_enemy_contact(self) -> None:
         for hero in self.active_heroes:
@@ -592,9 +693,9 @@ class World:
             hero_rect = hero.rect
             for i, flag in enumerate(self.level.checkpoints):
                 if i not in self.reached_checkpoints and flag.colliderect(hero_rect):
-                    self._reach_checkpoint(i)
+                    self._reach_checkpoint(i, hero)
 
-    def _reach_checkpoint(self, index: int) -> None:
+    def _reach_checkpoint(self, index: int, speaker: Hero | None = None) -> None:
         flag = self.level.checkpoints[index]
         self.reached_checkpoints.add(index)
         audio.play("checkpoint")
@@ -603,7 +704,12 @@ class World:
         self.respawn_point = (flag.centerx, flag.bottom - tallest / 2 - 2)
         self.heal_team(settings.CHECKPOINT_HEAL)
         self.revive_out_heroes()
+        self.check_in.refresh()
         self.add_effect(FloatingText("Checkpoint!", flag.midtop, 28))
+        if self.expanded and not (self.gate and flag.left >= self.gate.right):   # no small talk in the boss arena
+            speaker = speaker or self.hero
+            line = banter.praise(speaker.hero_def.key, [h.hero_def.key for h in self.heroes])
+            self.add_effect(FloatingText(f'"{line}"', flag.move(0, -26).midtop, 26, (240, 235, 245), lifetime=3.0))
 
     def _respawn_inside_arena(self, leader: Hero) -> None:
         """The gate just closed: nobody may respawn on the wrong side of it.
@@ -661,6 +767,10 @@ class World:
                 pygame.draw.rect(surface, color, screen_rect)
                 if exposed:
                     pygame.draw.rect(surface, theme.tile_edge, (*screen_rect.topleft, screen_rect.width, 4))
+        for x in self.level.pages:
+            _draw_page_turn(surface, cam.apply_point((x, 0))[0], self.time)
+        for platform in self.platforms:
+            platform.draw(surface, cam, theme)
         for i, sign in enumerate(self.level.signs):
             if cam.apply(sign).colliderect(screen):
                 _draw_sign(surface, cam.apply(sign))
@@ -675,6 +785,8 @@ class World:
             pickup.draw(surface, cam)
         for enemy in self.enemies:
             enemy.draw(surface, cam)
+            if enemy.shield > 0:
+                pygame.draw.ellipse(surface, (170, 255, 190), cam.apply(enemy.rect).inflate(18, 18), 2)
         for i, hero in enumerate(self.heroes):
             if i in self.out:
                 continue
@@ -687,6 +799,15 @@ class World:
             _draw_enemy_projectile(surface, p, cam.apply(p.rect))
         for effect in self.effects:
             effect.draw(surface, cam)
+        if self.expanded:
+            self.check_in.draw(surface, cam)
+        if self.lighthouses is not None:
+            self.lighthouses.draw(surface, cam, self)
+        dazzled = max(h.shiny_timer for h in self.heroes)
+        if dazzled > 0:
+            glow = _pink_edges()
+            glow.set_alpha(round(255 * min(1.0, dazzled)))
+            surface.blit(glow, (0, 0))
         for i, sign in enumerate(self.level.signs):
             if i < len(self.signs) and self._someone_near(sign):
                 _draw_sign_text(surface, cam.apply(sign), self.signs[i])
@@ -715,6 +836,16 @@ class World:
             surface.blit(label, cam.apply(self.boss.rect).move(0, -40))
 
 
+@lru_cache(maxsize=1)
+def _pink_edges() -> pygame.Surface:
+    """The glow around a Shiny New Thing: lovely, and you can't see past it.
+    Painted small once, then scaled up, which blurs it for free."""
+    small = pygame.Surface((settings.SCREEN_WIDTH // 20, settings.SCREEN_HEIGHT // 20), pygame.SRCALPHA)
+    for i, alpha in enumerate((250, 245, 235, 215, 170, 105, 45)):
+        pygame.draw.rect(small, (255, 175, 220, alpha), small.get_rect().inflate(-2 * i, -2 * i), 1)
+    return pygame.transform.smoothscale(small, (settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT))
+
+
 def _union(rects: list[pygame.Rect]) -> pygame.Rect | None:
     return rects[0].unionall(rects[1:]) if rects else None
 
@@ -740,6 +871,17 @@ def _ground_strips(solids: list[pygame.Rect], theme: Theme) -> list[tuple[pygame
                     strips.append((pygame.Rect(start * t, r.y, (col - start) * t, t), color, last == 0))
                 start, last = col, depth
     return strips
+
+
+def _draw_page_turn(surface: pygame.Surface, x: float, time: float) -> None:
+    """The edge of a page, curling. Different rules on the other side."""
+    if not -60 < x < surface.get_width() + 60:
+        return
+    height = surface.get_height()
+    edge = [(x + 9 * math.sin(y / 60 + time * 1.5), y) for y in range(0, height + 20, 20)]
+    curl = [(ex + 16, y) for ex, y in edge]
+    pygame.draw.polygon(surface, (205, 190, 160), edge + curl[::-1])
+    pygame.draw.lines(surface, (245, 232, 205), False, edge, 4)
 
 
 def _draw_sign(surface: pygame.Surface, rect: pygame.Rect) -> None:

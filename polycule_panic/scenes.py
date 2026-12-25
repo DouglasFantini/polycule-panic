@@ -28,7 +28,7 @@ from dataclasses import dataclass
 import pygame
 
 from polycule_panic import art, audio, backdrop, save, settings, upgrades, waves
-from polycule_panic.campaign import LEVELS, LevelInfo, level_info, next_level, unlocked_levels
+from polycule_panic.campaign import LEVELS, LevelInfo, level_info, levels, next_level, unlocked_levels
 from polycule_panic.entities.enemy import draw_heart
 from polycule_panic.heroes import HEROES, HeroDef
 from polycule_panic.hud import PLAYER_COLORS, Hud
@@ -85,11 +85,13 @@ class HeroSelectScene(Scene):
 
     CARD = (214, 298)
 
-    def __init__(self, inputs: InputManager, party: list[Player] | None = None, level: str | None = None, endless: bool = False):
+    def __init__(self, inputs: InputManager, party: list[Player] | None = None, level: str | None = None,
+                 endless: bool = False, expanded: bool = False):
         self.inputs = inputs
         self.endless = endless   # choosing a team for Endless Panic, not the story
+        self.expanded = expanded  # which mode, see campaign.py
         self.slots: list[_Slot] = []
-        self.levels = [level_info(waves.LEVEL)] if endless else unlocked_levels(save.progress().cleared)
+        self.levels = [level_info(waves.LEVEL)] if endless else unlocked_levels(save.progress().cleared, expanded)
         files = [info.file for info in self.levels]
         new = next((i for i, f in enumerate(files) if not save.progress().cleared.get(f)), 0)
         self.level_index = files.index(level) if level in files else new
@@ -192,7 +194,7 @@ class HeroSelectScene(Scene):
             return TitleScene("Endless Panic" if self.endless else "Play")
         if start and self.slots and all(s.locked for s in self.slots):
             party = [Player(s.device, HEROES[s.cursor]) for s in self.slots]
-            return PlayScene(party, self.levels[self.level_index].file)
+            return PlayScene(party, self.levels[self.level_index].file, expanded=self.expanded)
         return None
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -211,14 +213,15 @@ class HeroSelectScene(Scene):
         progress = save.progress()
         self.level_rects = {}
         if self.endless:
-            best = progress.endless_best
+            best = progress.endless_records(self.expanded)
+            name = "Expanded Endless Panic" if self.expanded else "Endless Panic"
             records = "   ".join(f"{n}P: {best[str(n)]} waves" for n in range(1, 5) if str(n) in best)
-            line = f"Endless Panic, best so far   {records}" if records else "Endless Panic: how many waves can you last?"
+            line = f"{name}, best so far   {records}" if records else f"{name}: how many waves can you last?"
             _center(surface, art.text(line, 26, HIGHLIGHT), x, y)
             return
         level = self.levels[self.level_index]
-        number = next((i for i, info in enumerate(LEVELS, 1) if info.file == level.file), 1)
-        label = art.text(f"Level {number}: {level.name}", 28, HIGHLIGHT)
+        number = next((i for i, info in enumerate(levels(self.expanded), 1) if info.file == level.file), 1)
+        label = art.text(f"{'Expanded level' if self.expanded else 'Level'} {number}: {level.name}", 28, HIGHLIGHT)
         medals_w = 92
         left = x - (label.get_width() + medals_w) // 2
         surface.blit(label, label.get_rect(midleft=(left, y)))
@@ -305,10 +308,12 @@ class HeroSelectScene(Scene):
 class PlayScene(Scene):
     INTRO_TIME = 2.8   # seconds the level's name shows at the start
 
-    def __init__(self, party: list[Player] | HeroDef, level_name: str = FIRST_LEVEL, bookmark: Bookmark | None = None):
+    def __init__(self, party: list[Player] | HeroDef, level_name: str = FIRST_LEVEL,
+                 bookmark: Bookmark | None = None, expanded: bool = False):
         if isinstance(party, HeroDef):  # one hero, whole keyboard
             party = [Player(None, party)]
         self.party = party
+        self.expanded = expanded
         self.level_name = level_name
         self.info = level_info(level_name)
         # Each hero goes in with the upgrades bought for them (upgrades.py).
@@ -321,8 +326,9 @@ class PlayScene(Scene):
             self.info.theme,
             signs=tuple(sign.format(**names) for sign in self.info.signs),
             owned_notes=set(save.progress().notes.get(level_name, [])),
-            waves=waves.WaveDirector() if self.endless else None,
+            waves=waves.WaveDirector(expanded) if self.endless else None,
             bookmark=bookmark,
+            expanded=expanded,
         )
         audio.play_music(level_name)  # music is named after the level
         self.intro_timer = self.INTRO_TIME if bookmark is None else 0.0
@@ -360,11 +366,11 @@ class PlayScene(Scene):
             if self.endless:
                 self.world.waves.skip_wave(self.world)
                 return None
-            following = next_level(self.level_name) or LEVELS[0]
-            return self._with_testing_keys(PlayScene(self.party, following.file))
+            following = next_level(self.level_name, self.expanded) or LEVELS[0]
+            return self._with_testing_keys(PlayScene(self.party, following.file, expanded=self.expanded))
         if len(self.party) == 1:  # debug keys, solo only
             if key == pygame.K_r:
-                return self._with_testing_keys(PlayScene(self.party, self.level_name))
+                return self._with_testing_keys(PlayScene(self.party, self.level_name, expanded=self.expanded))
             # 1-4: swap hero on the spot (handy for testing all four)
             if pygame.K_1 <= key < pygame.K_1 + len(HEROES):
                 hero_def = HEROES[key - pygame.K_1]
@@ -413,7 +419,7 @@ class PlayScene(Scene):
                 return EndlessOverScene(self.world, self.party)
         if self.world.game_over:
             bookmark = self.world.bookmark() if self.world.reached_checkpoints else None
-            return GameOverScene(self.party, self.level_name, self.world.falls, bookmark)
+            return GameOverScene(self.party, self.level_name, self.world.falls, bookmark, self.expanded)
         if self.world.won:
             return VictoryScene(self.world, self.info, self.party)
         return None
@@ -429,8 +435,9 @@ class PlayScene(Scene):
         players = str(len(self.party))
         if director.waves_survived > self._waves_saved:
             self._waves_saved = director.waves_survived
-            if self._waves_saved > progress.endless_best.get(players, 0):
-                progress.endless_best[players] = self._waves_saved
+            records = progress.endless_records(self.expanded)
+            if self._waves_saved > records.get(players, 0):
+                records[players] = self._waves_saved
                 changed = True
         if changed:
             save.write()
@@ -443,7 +450,8 @@ class PlayScene(Scene):
 class VictoryScene(Scene):
     def __init__(self, world: World, info: LevelInfo, party: list[Player] | None = None):
         self.info = info
-        self.next = next_level(info.file)
+        self.expanded = world.expanded
+        self.next = next_level(info.file, self.expanded)
         self.party = party or [Player(None, h.hero_def) for h in world.heroes]
         self.time = world.time
         self.falls = world.falls
@@ -476,15 +484,15 @@ class VictoryScene(Scene):
             self.wait = 0.3  # so the press that closes the shop doesn't also continue
             return UpgradeScene(back_to=self)
         if choice == "Play this level again":
-            return PlayScene(self.party, self.info.file)
+            return PlayScene(self.party, self.info.file, expanded=self.expanded)
         if choice == "Title screen":
             return TitleScene()
         if choice == self.go_on:
             if self.next is not None:
-                return PlayScene(self.party, self.next.file)
+                return PlayScene(self.party, self.next.file, expanded=self.expanded)
             from polycule_panic.ending import EndingScene
 
-            return EndingScene()
+            return EndingScene(self.expanded)
         return None
 
     def _draw_medal_row(self, surface: pygame.Surface, y: int) -> None:
@@ -526,11 +534,12 @@ class EndlessOverScene(Scene):
 
     def __init__(self, world: World, party: list[Player]):
         self.party = party
+        self.expanded = world.expanded
         self.waves = world.waves.waves_survived
         self.bosses = world.waves.bosses_beaten
         self.best_combo = world.best_combo
         self.time = world.time
-        self.record = self.waves > 0 and self.waves >= save.progress().endless_best.get(str(len(party)), 0)
+        self.record = self.waves > 0 and self.waves >= save.progress().endless_records(self.expanded).get(str(len(party)), 0)
         self.menu = Menu(["One more go", "Change heroes", "Title screen"])
         self.footer = Footer(*PICK)
         self.wait = 0.8  # ignore button mashing from the fight for a moment
@@ -544,9 +553,9 @@ class EndlessOverScene(Scene):
         self.footer.update(inputs)
         choice = self.menu.update(inputs.any, inputs.pointer)
         if choice == "One more go":
-            return PlayScene(self.party, waves.LEVEL)
+            return PlayScene(self.party, waves.LEVEL, expanded=self.expanded)
         if choice == "Change heroes":
-            return HeroSelectScene(inputs, self.party, endless=True)
+            return HeroSelectScene(inputs, self.party, endless=True, expanded=self.expanded)
         if choice == "Title screen":
             return TitleScene()
         return None
@@ -556,7 +565,7 @@ class EndlessOverScene(Scene):
         backdrop.draw(surface, theme.backdrop, theme.background, 0)
         w = settings.SCREEN_WIDTH
         _center(surface, art.text(f"{self.waves} wave{'s' if self.waves != 1 else ''} survived", 72, (255, 225, 140)), w // 2, 110)
-        best = save.progress().endless_best.get(str(len(self.party)), 0)
+        best = save.progress().endless_records(self.expanded).get(str(len(self.party)), 0)
         line = "That's your best run yet!" if self.record else f"Your best with {len(self.party)}: {best}"
         _center(surface, art.text(line, 30, (255, 150, 170)), w // 2, 170)
         stats = f"Time: {_clock(self.time)}     Bosses beaten: {self.bosses}     Best combo: {self.best_combo}"

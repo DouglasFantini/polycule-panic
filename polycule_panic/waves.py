@@ -11,6 +11,8 @@ Each wave has a BUDGET that grows, and every kind of enemy has a price.
 The director goes shopping at random until the money is gone. Every
 BOSS_EVERY waves a boss from the story comes back instead. Beating one
 heals the team, brings back anyone who is out, and adds a life.
+
+The expanded mode shops from a longer list and has more bosses to send.
 """
 
 from __future__ import annotations
@@ -21,14 +23,23 @@ from typing import TYPE_CHECKING
 import pygame
 
 from polycule_panic import audio, settings
+from polycule_panic.entities.attachment import Bolter, Clinger
 from polycule_panic.entities.boss import Boss, Jealousy
 from polycule_panic.entities.communication import Miscommunication
 from polycule_panic.entities.enemy import Alarm, Enemy, Gossip, Imp
 from polycule_panic.entities.gatekeeper import Gatekeeper
 from polycule_panic.entities.ghoster import Ghoster
+from polycule_panic.entities.habits import Fixer, Should, Stonewaller, Tally, Trigger
+from polycule_panic.entities.inner_critic import InnerCritic
 from polycule_panic.entities.judgment import OutsideJudgment
+from polycule_panic.entities.narrator import Narrator
+from polycule_panic.entities.other_half import OtherHalf
+from polycule_panic.entities.pickups import Shiny
+from polycule_panic.entities.same_old_argument import SameOldArgument
 from polycule_panic.entities.scheduling import Scheduling
+from polycule_panic.entities.scorekeeper import Scorekeeper
 from polycule_panic.entities.superpowers import Effect
+from polycule_panic.entities.undertow import Undertow
 
 if TYPE_CHECKING:
     from polycule_panic.camera import Camera
@@ -39,11 +50,17 @@ FIRST_REST = 2.0
 REST_TIME = 2.6
 BOSS_EVERY = 5
 BOSSES: tuple[type[Boss], ...] = (Jealousy, Scheduling, Miscommunication, OutsideJudgment)
+EXPANDED_BOSSES: tuple[type[Boss], ...] = (     # in story order
+    Jealousy, Scheduling, OtherHalf, Narrator, Miscommunication,
+    Scorekeeper, Undertow, SameOldArgument, OutsideJudgment, InnerCritic,
+)
 BOSS_HEALTH = 0.55           # the first boss has this share of its story health...
-BOSS_HEALTH_PER_LAP = 0.35   # ...and gains this much each time round all four
+BOSS_HEALTH_PER_LAP = 0.35   # ...and gains this much each time round all of them
+EXPANDED_HEALTH_PER_BOSS = 0.09   # with ten bosses a lap is long, so each boss adds a bit
 BUDGET = 3.0
 BUDGET_PER_WAVE = 1.4
 BUDGET_PER_EXTRA_HERO = 0.45
+SHINY_CHANCE = 0.25          # how often a wave brings a Shiny New Thing along
 
 
 # kind: (price, first wave it may appear in, does it fly?)
@@ -54,10 +71,23 @@ SHOP: dict[type[Enemy], tuple[int, int, bool]] = {
     Ghoster: (3, 4, True),
     Gatekeeper: (4, 6, False),
 }
+EXPANDED_SHOP: dict[type[Enemy], tuple[int, int, bool]] = {
+    **SHOP,
+    Clinger: (2, 2, False),
+    Bolter: (2, 3, False),
+    Tally: (2, 4, False),
+    Trigger: (2, 5, False),
+    Should: (3, 6, True),
+    Stonewaller: (3, 7, False),
+    Fixer: (3, 8, False),
+}
 
 
 class WaveDirector:
-    def __init__(self) -> None:
+    def __init__(self, expanded: bool = False) -> None:
+        self.expanded = expanded
+        self.prices = EXPANDED_SHOP if expanded else SHOP
+        self.bosses = EXPANDED_BOSSES if expanded else BOSSES
         self.wave = 0
         self.state = "rest"
         self.timer = FIRST_REST
@@ -99,25 +129,27 @@ class WaveDirector:
             self._send_boss(world)
         else:
             self.queue = self.shop(len(world.heroes))
+            if self.expanded and self.wave > 2 and random.random() < SHINY_CHANCE and not any(isinstance(p, Shiny) for p in world.pickups):
+                world.pickups.append(Shiny(random.choice(world.level.gossip_spawns), comes_back=False))
 
     def shop(self, players: int) -> list[type[Enemy]]:
         """Spend this wave's budget. Always buys something."""
         money = (BUDGET + BUDGET_PER_WAVE * (self.wave - 1)) * (1 + BUDGET_PER_EXTRA_HERO * (players - 1))
         bought = []
         while True:
-            options = [kind for kind, (price, first, _) in SHOP.items() if price <= money and self.wave >= first]
+            options = [kind for kind, (price, first, _) in self.prices.items() if price <= money and self.wave >= first]
             if not options:
                 return bought
             kind = random.choice(options)
             bought.append(kind)
-            money -= SHOP[kind][0]
+            money -= self.prices[kind][0]
 
     def _let_some_in(self, world: World) -> None:
         """Keep a crowd on screen, but never an unreadable one."""
         room = 4 + 2 * len(world.active_heroes) - len(world.enemies) - self.arriving
         while self.queue and room > 0:
             kind = self.queue.pop()
-            spots = world.level.gossip_spawns if SHOP[kind][2] else world.level.imp_spawns
+            spots = world.level.gossip_spawns if self.prices[kind][2] else world.level.imp_spawns
             # Not right on top of somebody, if there is a choice.
             clear = [s for s in spots if world.nearest_hero(s).position.distance_to(s) > 130]
             self.arriving += 1
@@ -138,12 +170,12 @@ class WaveDirector:
     # --- Boss waves -----------------------------------------------------------
     def _send_boss(self, world: World) -> None:
         number = self.wave // BOSS_EVERY - 1
-        kind = BOSSES[number % len(BOSSES)]
-        lap = number // len(BOSSES)
+        kind = self.bosses[number % len(self.bosses)]
         x, y = world.level.boss_spawn
         floor = y + settings.TILE_SIZE / 2
         boss = kind(world.space, (x, floor - kind.SIZE[1] / 2 - 1))
-        world.set_boss(boss, BOSS_HEALTH + BOSS_HEALTH_PER_LAP * lap)
+        extra = EXPANDED_HEALTH_PER_BOSS * number if self.expanded else BOSS_HEALTH_PER_LAP * (number // len(self.bosses))
+        world.set_boss(boss, BOSS_HEALTH + extra)
         boss.wake_up()
         audio.play_music(boss.MUSIC)
 

@@ -29,6 +29,7 @@ LINES = (
     "It turns out they had brought it with them all along.",
     "(They still argue about whose turn it is to do the dishes.)",
 )
+EXPANDED_FIRST_LINE = "Jealousy. Old arguments. Outside Judgment. Even the critic in the mirror."
 LINE_EVERY = 2.4      # seconds between lines
 FADE_TIME = 1.0       # seconds for a line to fade in
 GOLD = (255, 225, 140)
@@ -37,7 +38,8 @@ BACKGROUND = (26, 22, 40)
 
 
 class EndingScene:
-    def __init__(self) -> None:
+    def __init__(self, expanded: bool = False) -> None:
+        self.lines = (EXPANDED_FIRST_LINE, *LINES[1:]) if expanded else LINES
         self.time = 0.0
         self.wait = 1.0   # ignore buttons still being mashed from the fight
         self.hearts: list[list[float]] = []   # [x, y, speed, size, wobble phase]
@@ -101,7 +103,7 @@ class EndingScene:
             _center(surface, art.text(hero.name, 20, SOFT), rect.centerx, ground + 16)
         pygame.draw.line(surface, (90, 80, 110), (start - 80, ground + 2), (start + spacing * 3 + 80, ground + 2), 2)
 
-        for i, line in enumerate(LINES):
+        for i, line in enumerate(self.lines):
             alpha = (self.time - i * LINE_EVERY) / FADE_TIME
             if alpha <= 0:
                 break

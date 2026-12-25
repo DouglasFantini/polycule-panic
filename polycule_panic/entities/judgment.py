@@ -1,4 +1,4 @@
-"""Outside Judgment, the final boss, at the top of the Court of Opinion.
+"""Outside Judgment, the last boss but one, at the top of the Court of Opinion.
 
 Everyone has an opinion about the four of them: the neighbours, the
 relatives, strangers on the internet. Outside Judgment is all of those
@@ -66,6 +66,7 @@ class OutsideJudgment(Boss):
     MAX_HP = 65
     BAR_COLOR = (235, 205, 110)
     BANNER_COLOR = (255, 225, 140)
+    LAST_WORDS = "Nobody ever asked how I was."
     DEFEAT_LINES = (
         "Outside Judgment was only ever a crowd of strangers.",
         "The crowd goes quiet. The four of you are still here.",
@@ -400,6 +401,7 @@ class Label(Enemy):
     MAX_HP = 1
     KNOCKBACK_TAKEN = 0.0
     DROPS_HEARTS = False
+    LIKES_HELP = False
     LIFETIME = 6.0
 
     def __init__(self, space, position, word: str):

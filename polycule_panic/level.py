@@ -14,6 +14,17 @@ The letters:
     M  boss: Miscommunication  J  boss: Outside Judgment
     O  ghoster (hides)       K  gatekeeper (shield)
     L  stray love letter    T  signpost: its text is in campaign.py
+
+    Q  clinger               R  bolter
+    F  fixer                 H  should (flies)
+    Y  tally                 N  trigger
+    W  stonewaller           Z  shiny new thing (a pickup)
+    1  boss: The Other Half     2  boss: The Undertow
+    3  boss: The Narrator       4  boss: The Scorekeeper
+    5  boss: The Same Old Argument   6  boss: The Inner Critic
+    %  crumbling floor       <  > two pans of a scale, paired left to right
+    !  lamp (the level is dark)      /  where a page turns: low gravity between
+                                        the first one and the second
 """
 
 from dataclasses import dataclass, field
@@ -38,7 +49,14 @@ LOVE_NOTE = "L"
 SIGN = "T"
 GATE = "|"
 # Each boss has its own letter. world.py turns the letter into the boss.
-BOSS_LETTERS = ("B", "S", "M", "J")
+BOSS_LETTERS = ("B", "S", "M", "J", "1", "2", "3", "4", "5", "6")
+# world.py turns these letters into enemies.
+ENEMY_LETTERS = ("Q", "R", "F", "H", "Y", "N", "W")
+SHINY = "Z"
+LAMP = "!"
+PAGE = "/"
+CRUMBLE = "%"
+PANS = ("<", ">")
 
 
 @dataclass
@@ -61,6 +79,12 @@ class LevelData:
     boss_spawn: tuple[float, float] | None = None
     boss_letter: str = "B"
     gates: list[pygame.Rect] = field(default_factory=list)
+    enemy_spawns: list[tuple[str, tuple[float, float]]] = field(default_factory=list)  # (letter, position)
+    shinies: list[tuple[float, float]] = field(default_factory=list)
+    lamps: list[pygame.Rect] = field(default_factory=list)
+    pages: list[float] = field(default_factory=list)                 # x of each page turn
+    crumbles: list[pygame.Rect] = field(default_factory=list)
+    pans: list[tuple[pygame.Rect, pygame.Rect]] = field(default_factory=list)   # (left, right)
 
 
 def parse_level(text: str) -> LevelData:
@@ -70,6 +94,7 @@ def parse_level(text: str) -> LevelData:
     width = max(len(r) for r in rows) * t
     height = len(rows) * t
     level = LevelData(width=width, height=height)
+    pan_rows: tuple[list, list] = ([], [])   # left pans, right pans
 
     for row_index, row in enumerate(rows):
         y = row_index * t
@@ -102,16 +127,29 @@ def parse_level(text: str) -> LevelData:
             elif char in BOSS_LETTERS:
                 level.boss_spawn = centre
                 level.boss_letter = char
+            elif char in ENEMY_LETTERS:
+                level.enemy_spawns.append((char, centre))
+            elif char == SHINY:
+                level.shinies.append(centre)
+            elif char == LAMP:
+                level.lamps.append(pygame.Rect(x, y - 3 * t, t, 4 * t))
+            elif char == PAGE:
+                level.pages.append(x + t / 2)
             elif char == GATE:
                 level.gates.append(pygame.Rect(x, y, t, t))
         level.solids.extend(_merge_row(row, y))
+        level.crumbles.extend(_merge_row(row, y, CRUMBLE))
+        for side, char in enumerate(PANS):
+            pan_rows[side].extend(_merge_row(row, y, char))
     # Left to right, so "the second sign" is the second one you walk past.
     level.notes.sort()
     level.signs.sort(key=lambda r: r.x)
+    level.pages.sort()
+    level.pans = list(zip(*(sorted(pans, key=lambda r: r.x) for pans in pan_rows)))
     return level
 
 
-def _merge_row(row: str, y: int) -> list[pygame.Rect]:
+def _merge_row(row: str, y: int, solid: str = SOLID) -> list[pygame.Rect]:
     """Join neighbouring solid tiles in a row into one wide rectangle.
 
     Why bother? A character sliding over many small boxes can snag on the
@@ -122,9 +160,9 @@ def _merge_row(row: str, y: int) -> list[pygame.Rect]:
     rects = []
     start = None
     for col, char in enumerate(row + "."):  # the extra "." closes the last run
-        if char == SOLID and start is None:
+        if char == solid and start is None:
             start = col
-        elif char != SOLID and start is not None:
+        elif char != solid and start is not None:
             rects.append(pygame.Rect(start * t, y, (col - start) * t, t))
             start = None
     return rects

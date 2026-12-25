@@ -39,6 +39,8 @@ DASH_SPEED = 780.0
 DASH_TIME = 0.17         # seconds: speed x time is about four tiles
 DASH_COOLDOWN = 0.55     # seconds from the start of one dash to the next
 DODGE_REWARD = 0.08      # superpower meter gained for dashing THROUGH an attack
+SHINY_SPEED = 1.45       # how much faster a Shiny New Thing makes you
+SHINY_TIME = 6.0         # seconds it lasts
 ATTACK_BUFFER = 0.18     # seconds an attack press is remembered during a swing or cooldown
 
 # --- Game feel: hit-stop and screen shake -------------------------------------

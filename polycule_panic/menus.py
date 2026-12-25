@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pygame
 
 from polycule_panic import art, audio, backdrop, options, save, settings, upgrades, version
-from polycule_panic.campaign import LEVELS
+from polycule_panic.campaign import levels
 from polycule_panic.entities.enemy import draw_heart
 from polycule_panic.input import CONFIRM, InputManager, wants_back
 from polycule_panic.ui import (
@@ -29,10 +29,23 @@ TITLE_BACKGROUND = (44, 30, 52)
 
 
 class TitleScene:
-    """The first screen. `selected` is where the cursor starts."""
+    """The first screen. `selected` is where the cursor starts.
 
+    The "Mode" row flips between the standard and the expanded game (pick it,
+    or press left/right on it). Play and Endless Panic then start that one.
+    """
+
+    MODES = ("Mode: Standard", "Mode: Expanded")
+    PLAY_NOTES = (
+        "The story: four levels, four bosses, one to four players",
+        "The longer story: ten levels, ten bosses, one to four players",
+    )
+    MODE_NOTES = (
+        "The original game. Pick to switch to Expanded: more levels, enemies and bosses",
+        "Ten levels, new enemies, bosses and rules. Pick to switch back to Standard",
+    )
     NOTES = {
-        "Play": "The story: four levels, four bosses, one to four players",
+        "Play": PLAY_NOTES[0],
         "Endless Panic": "One arena, wave after wave. How long can you last?",
         "Upgrades": "Spend love letters on weapons and superpowers",
         "Options": "Volume and screen shake",
@@ -41,14 +54,30 @@ class TitleScene:
 
     def __init__(self, selected: str = "Play") -> None:
         choices = [*self.NOTES]
+        choices.insert(2, self.MODES[0])
         if not IS_WEB:  # a browser tab can't quit itself
             choices.append("Quit")
-        self.menu = Menu(choices, self.NOTES, selected)
+        self.menu = Menu(choices, dict(self.NOTES), selected)
+        self._show_mode()
         self.footer = Footer(*PICK)
         self.version = version.label()
         self.time = 0.0
         self.quit = False  # Game watches this
         audio.play_music("title")
+
+    @property
+    def expanded(self) -> bool:
+        return options.get("expanded") > 0
+
+    def _show_mode(self) -> None:
+        mode = int(self.expanded)
+        self.menu.options[2] = self.MODES[mode]
+        self.menu.notes.update({"Play": self.PLAY_NOTES[mode], self.MODES[mode]: self.MODE_NOTES[mode]})
+
+    def _switch_mode(self) -> None:
+        options.change("expanded", -1 if self.expanded else 1)
+        save.write()
+        self._show_mode()
 
     def handle_key(self, key: int) -> Scene | None:
         return None
@@ -61,10 +90,15 @@ class TitleScene:
         choice = self.menu.update(inputs.any, inputs.pointer)
         if choice is None and "pause" in inputs.any.pressed and "back" not in inputs.any.pressed:
             choice = self.menu.current  # Start on a gamepad picks, too
+        if choice is None and self.menu.current in self.MODES and inputs.any.pressed & {"left", "right"}:
+            audio.play("menu_move")
+            self._switch_mode()
+        if choice in self.MODES:
+            self._switch_mode()
         if choice == "Play":
-            return HeroSelectScene(inputs)
+            return HeroSelectScene(inputs, expanded=self.expanded)
         if choice == "Endless Panic":
-            return HeroSelectScene(inputs, endless=True)
+            return HeroSelectScene(inputs, endless=True, expanded=self.expanded)
         if choice == "Options":
             return OptionsScene()
         if choice == "Upgrades":
@@ -85,17 +119,18 @@ class TitleScene:
         center(surface, art.text(settings.TITLE, 96, (90, 40, 70)), w // 2 + 4, 102 + bob)
         center(surface, art.text(settings.TITLE, 96, (255, 140, 170)), w // 2, 98 + bob)
         center(surface, art.text("Four adventurers. One heart-shaped quest.", 28, DIM), w // 2, 160)
-        cleared = sum(1 for info in LEVELS if save.progress().cleared.get(info.file))
+        story = levels(self.expanded)
+        cleared = sum(1 for info in story if save.progress().cleared.get(info.file))
         if cleared:
-            done = cleared == len(LEVELS)
-            line = "Story complete! <3" if done else f"Levels cleared: {cleared} / {len(LEVELS)}"
+            done = cleared == len(story)
+            line = "Story complete! <3" if done else f"Levels cleared: {cleared} / {len(story)}"
             center(surface, art.text(line, 24, LOVE), w // 2, 190)
-        self.menu.draw(surface, w // 2, 236)
+        self.menu.draw(surface, w // 2, 226, spacing=38)
         if upgrades.can_buy_something():  # nobody should sit on unspent letters by accident
             row = self.menu.rects[self.menu.options.index("Upgrades")]
             label = art.text("New upgrade available!", 22, READY)
             surface.blit(label, label.get_rect(midleft=(row.right + 14, row.centery)))
-        self.menu.draw_note(surface, w // 2, 486)
+        self.menu.draw_note(surface, w // 2, 490)
         self.footer.draw(surface)
         surface.blit(art.text(self.version, 18, DIM), (10, 8))
 
@@ -285,9 +320,10 @@ class PauseScene:
         if choice == "Resume":
             return self.play
         if choice == "Restart level":
-            return PlayScene(self.play.party, self.play.level_name)
+            return PlayScene(self.play.party, self.play.level_name, expanded=self.play.expanded)
         if choice == "Change heroes":
-            return HeroSelectScene(inputs, self.play.party, self.play.level_name, endless=self.play.endless)
+            return HeroSelectScene(inputs, self.play.party, self.play.level_name,
+                                   endless=self.play.endless, expanded=self.play.expanded)
         if choice == "Options":
             return OptionsScene(back_to=self)
         if choice == "Controls":
@@ -336,7 +372,9 @@ class GameOverScene:
     """Out of lives. With a bookmark (a checkpoint was reached), the team can
     carry on from there instead of starting the level over."""
 
-    def __init__(self, party: list[Player], level_name: str, falls: int, bookmark: Bookmark | None = None):
+    def __init__(self, party: list[Player], level_name: str, falls: int,
+                 bookmark: Bookmark | None = None, expanded: bool = False):
+        self.expanded = expanded
         self.bookmark = bookmark
         self.party = party
         self.level_name = level_name
@@ -366,11 +404,11 @@ class GameOverScene:
         self.footer.update(inputs)
         choice = self.menu.update(inputs.any, inputs.pointer)
         if choice == "Continue from checkpoint":
-            return PlayScene(self.party, self.level_name, bookmark=self.bookmark)
+            return PlayScene(self.party, self.level_name, bookmark=self.bookmark, expanded=self.expanded)
         if choice == "Restart level":
-            return PlayScene(self.party, self.level_name)
+            return PlayScene(self.party, self.level_name, expanded=self.expanded)
         if choice == "Change heroes":
-            return HeroSelectScene(inputs, self.party, self.level_name)
+            return HeroSelectScene(inputs, self.party, self.level_name, expanded=self.expanded)
         if choice == "Title screen":
             return TitleScene()
         return None

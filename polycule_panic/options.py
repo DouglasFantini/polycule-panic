@@ -16,6 +16,7 @@ DEFAULTS = {
     "sfx": round(SFX_DEFAULT * STEPS),
     "music": round(MUSIC_DEFAULT * STEPS),
     "shake": round(SHAKE_DEFAULT * STEPS),
+    "expanded": 0,     # the mode picked on the title screen: 0 standard, 1 expanded
 }
 
 

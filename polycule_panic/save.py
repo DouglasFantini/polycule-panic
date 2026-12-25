@@ -43,7 +43,11 @@ class Progress:
     medals: dict[str, list[str]] = field(default_factory=dict)  # level file -> medals won (upgrades.MEDALS)
     best_times: dict[str, float] = field(default_factory=dict)  # level file -> seconds
     endless_best: dict[str, int] = field(default_factory=dict)  # number of players -> waves survived
+    endless_best_expanded: dict[str, int] = field(default_factory=dict)  # the same, in the expanded mode
     options: dict[str, int] = field(default_factory=dict)      # see options.py
+
+    def endless_records(self, expanded: bool) -> dict[str, int]:
+        return self.endless_best_expanded if expanded else self.endless_best
 
     def tier(self, hero_key: str, track: str) -> int:
         """How many tiers of an upgrade track this hero has bought (0 = none)."""
@@ -57,7 +61,8 @@ class Progress:
             {
                 "version": SAVE_VERSION, "letters": self.letters, "cleared": self.cleared, "upgrades": self.upgrades,
                 "notes": self.notes, "medals": self.medals, "best_times": self.best_times,
-                "endless_best": self.endless_best, "options": self.options,
+                "endless_best": self.endless_best, "endless_best_expanded": self.endless_best_expanded,
+                "options": self.options,
             },
             sort_keys=True,
         )
@@ -83,6 +88,7 @@ class Progress:
             medals=_dict_of_lists(data.get("medals"), str),
             best_times=_dict_of(data.get("best_times"), (int, float)),
             endless_best=_dict_of(data.get("endless_best"), int),
+            endless_best_expanded=_dict_of(data.get("endless_best_expanded"), int),
             options=_dict_of(data.get("options"), int),
         )
 

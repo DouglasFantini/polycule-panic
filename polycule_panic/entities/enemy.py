@@ -5,8 +5,10 @@ Imp         a jealous imp that patrols back and forth on the ground
 Gossip      a flying whisper that follows you and spits rumours
 Alarm       a little alarm clock that rattles, then hops at you
             (the Clockwork Calendar)
-Two more have a file of their own: entities/ghoster.py (hides, then lunges)
-and entities/gatekeeper.py (blocks hits from the front).
+The others live in files of their own: entities/ghoster.py (hides, then
+lunges), entities/gatekeeper.py (blocks hits from the front),
+entities/attachment.py (Clinger and Bolter, who react to your distance) and
+entities/habits.py (Fixer, Should, Tally, Trigger and Stonewaller).
 
 The boss (entities/boss.py) is an Enemy too, so attacks, superpowers and
 the world treat all of them the same way.
@@ -44,6 +46,7 @@ class Enemy:
     hunting = False              # Endless Panic: comes for you, ledges or not
     DROPS_HEARTS = True          # may leave a heart behind when beaten
     KNOCKBACK_TAKEN = 1.0        # <1 for enemies that barely budge when hit
+    LIKES_HELP = True            # a Fixer may shield it (see habits.py)
 
     def __init__(self, space: pymunk.Space, position: tuple[float, float]):
         self.space = space
@@ -55,6 +58,7 @@ class Enemy:
         self.stun_timer = 0.0
         self.flash_timer = 0.0
         self.charm_timer = 0.0   # Wren's superpower: charmed enemies freeze
+        self.shield = 0          # hits a Fixer's shield will still soak up
 
     # --- Read-only views --------------------------------------------------
     @property
@@ -106,6 +110,17 @@ class Enemy:
     def blocks(self, damage: int, knockback: tuple[float, float]) -> bool:
         """True if this hit bounces off (the gatekeeper's shield). Override me."""
         return False
+
+    def resize(self, size: tuple[int, int]) -> None:
+        """Grow or shrink, keeping our feet where they are."""
+        x, y = self.body.position
+        feet = y + self.SIZE[1] / 2
+        self.SIZE = size
+        self.space.remove(self.shape)
+        self.shape = physics.character_shape(self.body, size, self.shape.filter)
+        self.space.add(self.shape)
+        self.body.position = (x, feet - size[1] / 2)
+        self.space.reindex_shapes_for_body(self.body)
 
     def take_hit(self, damage: int, knockback: tuple[float, float]) -> None:
         if not self.targetable:

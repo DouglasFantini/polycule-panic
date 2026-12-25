@@ -71,6 +71,7 @@ class Miscommunication(Boss):
     MAX_HP = 55
     BAR_COLOR = (240, 150, 100)
     BANNER_COLOR = (255, 180, 130)
+    LAST_WORDS = "I missed you. That's all I meant."
     DEFEAT_LINES = (
         "Miscommunication only needed someone to say it out loud.",
         "The cords untangle. Four phones light up with the same message: <3",
@@ -326,6 +327,7 @@ class SpeechBubble(Enemy):
     LIFETIME = 7.0
     KNOCKBACK_TAKEN = 0.0
     DROPS_HEARTS = False
+    LIKES_HELP = False
 
     def __init__(self, space: pymunk.Space, position, boss: Miscommunication, line: str):
         super().__init__(space, position)
